@@ -2,12 +2,14 @@
 
 FTDP's canonical live Solana programs are deployed on **Mainnet-Beta** and **Devnet** (see [`contracts-solana/README.md`](./README.md)). If you are deploying your own independent Data Union programs, generate your own program keypairs so you control the program IDs and upgrade authority.
 
-## Canonical FTDP Deployments
+## Canonical FTDP Deployments & Pinned Anchor Version Matrix
 
-| Program | Mainnet-Beta ID | Devnet ID | Directory |
-|---|---|---|---|
-| Admin USDC MultiSplitter | `5wHkEuLUCebJJ99fTbCqDJsHd6sY2ydfabcUTSb1y8uK` | `22fCzmUfZDyEK8rYvAUsvAwdxgbreooZsnUfYLBU4hfh` | `contracts-solana/admin-union` |
-| SPL Token-2022 Transfer-Hook MultiSplitter | `7SnCic1zDU5M7a4GvYTNHjZH7y4ykbrRknLC5nRmyFsw` | `9xy7QDAj6mb7HNJScUhuFFGiiy5sEkiLXapXsX4bn3ue` | `contracts-solana/spl-union` |
+| Program | Pinned Anchor | Rust / Toolchain | Mainnet-Beta ID | Devnet ID | Directory |
+|---|---|---|---|---|---|
+| Admin USDC MultiSplitter | **`0.30.1`** | `anchor-lang 0.30.1`, Agave `sBPFv3` | `5wHkEuLUCebJJ99fTbCqDJsHd6sY2ydfabcUTSb1y8uK` | `22fCzmUfZDyEK8rYvAUsvAwdxgbreooZsnUfYLBU4hfh` | `admin-union` |
+| SPL Token-2022 Transfer-Hook MultiSplitter | **`0.32.1`** | `anchor-lang 0.32.1`, Agave `sBPFv3` | `7SnCic1zDU5M7a4GvYTNHjZH7y4ykbrRknLC5nRmyFsw` | `9xy7QDAj6mb7HNJScUhuFFGiiy5sEkiLXapXsX4bn3ue` | `spl-union` |
+
+> **Anchor Version Split Note:** `admin-union` is pinned to **Anchor `0.30.1`** (matching its deployed Mainnet-Beta IDL/account layout) while `spl-union` is pinned to **Anchor `0.32.1`** (required for `spl-token-2022` TransferHook + `spl-tlv-account-resolution`). CI enforces both exact crate pins in `.github/workflows/ci.yml`. Do **not** unify them in one Cargo workspace without re-auditing account discriminators and IDL compatibility.
 
 Mainnet USDC mint: `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`
 
