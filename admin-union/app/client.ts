@@ -49,6 +49,57 @@ class MultiSplitterClient {
         }
     }
 
+    public async accountsSweepUnallocated() {
+        return {
+            signer: this.signer,
+            splitterInfo: this.splitterInfoPda,
+            solTokenStats: await this.solPda(),
+        }
+    }
+
+    public async pendingAdminPda() {
+        const [pda,] = await web3.PublicKey.findProgramAddressSync(
+            [Buffer.from("pending_admin"), this.splitterInfoPda.toBuffer()],
+            this.program.programId
+        );
+        return pda
+    }
+
+    public async accountsProposeAdmin() {
+        return {
+            signer: this.signer,
+            splitterInfo: this.splitterInfoPda,
+            pendingAdmin: await this.pendingAdminPda(),
+            systemProgram: anchor.web3.SystemProgram.programId,
+        }
+    }
+
+    public async accountsAcceptAdmin() {
+        return {
+            pendingAdminSigner: this.signer,
+            splitterInfo: this.splitterInfoPda,
+            pendingAdmin: await this.pendingAdminPda(),
+        }
+    }
+
+    public async beneficiaryPda(user: anchor.web3.PublicKey) {
+        const [pda,] = await web3.PublicKey.findProgramAddressSync(
+            [Buffer.from("beneficiary"), this.splitterInfoPda.toBuffer(), user.toBuffer()],
+            this.program.programId
+        );
+        return pda
+    }
+
+    public async accountsSetBeneficiary(user: anchor.web3.PublicKey = this.signer) {
+        return {
+            signer: user,
+            splitterInfo: this.splitterInfoPda,
+            userInfo: await this.userPda(user),
+            userBeneficiary: await this.beneficiaryPda(user),
+            systemProgram: anchor.web3.SystemProgram.programId,
+        }
+    }
+
     public async accountsWithdraw(user: anchor.web3.PublicKey, signer: anchor.web3.PublicKey = user) {
         return {
             signer,

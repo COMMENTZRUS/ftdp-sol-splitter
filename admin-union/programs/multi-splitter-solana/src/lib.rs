@@ -32,14 +32,39 @@ pub mod multi_splitter_solana {
         instructions::withdraw(ctx, amount)
     }
 
-    pub fn transfer_ownership (
+    pub fn transfer_ownership(
         ctx: Context<TransferOwnership>,
         new_owner: Pubkey,
     ) -> Result<()> {
         instructions::transfer_ownership(ctx, new_owner)
     }
 
+    pub fn propose_admin(
+        ctx: Context<ProposeAdmin>,
+        new_admin: Pubkey,
+    ) -> Result<()> {
+        instructions::propose_admin(ctx, new_admin)
+    }
+
+    pub fn accept_admin(ctx: Context<AcceptAdmin>) -> Result<()> {
+        instructions::accept_admin(ctx)
+    }
+
+    pub fn set_beneficiary(
+        ctx: Context<SetBeneficiary>,
+        new_beneficiary: Pubkey,
+    ) -> Result<()> {
+        instructions::set_beneficiary(ctx, new_beneficiary)
+    }
+
     pub fn release_unallocated(ctx: Context<ReleaseUnallocated>) -> Result<()> {
         instructions::release_unallocated(ctx)
+    }
+
+    pub fn sweep_unallocated<'info>(
+        ctx: Context<'_, '_, 'info, 'info, SweepUnallocated<'info>>,
+        amount: u64,
+    ) -> Result<()> {
+        instructions::sweep_unallocated(ctx, amount)
     }
 }

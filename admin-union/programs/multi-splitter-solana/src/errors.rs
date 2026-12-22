@@ -24,4 +24,14 @@ pub enum MultiSplitterErrors {
     MintMismatch,
     #[msg("Token account owner mismatch")]
     TokenAccountOwnerMismatch,
+    #[msg("Caller is not the pending admin")]
+    NotPendingAdmin,
+    #[msg("Invalid beneficiary pubkey")]
+    InvalidBeneficiary,
+    #[msg("Insufficient unallocated balance")]
+    InsufficientUnallocated,
+    #[msg("Math underflow")]
+    MathUnderflow,
+    #[msg("Invalid beneficiary companion PDA")]
+    InvalidBeneficiaryAccount,
 }
