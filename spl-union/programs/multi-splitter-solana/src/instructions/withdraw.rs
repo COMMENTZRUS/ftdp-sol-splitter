@@ -10,13 +10,11 @@ use anchor_spl::token_2022::spl_token_2022::{
     state::{Account as Token2022Account, Mint as Token2022Mint},
 };
 
-pub const ATA_PROGRAM_ID: Pubkey = anchor_lang::solana_program::pubkey!("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
-
 /// Derives the canonical Associated Token Account address for `(wallet, mint, token_program)`.
 pub fn canonical_ata(wallet: &Pubkey, mint: &Pubkey, token_program: &Pubkey) -> Pubkey {
     Pubkey::find_program_address(
         &[wallet.as_ref(), token_program.as_ref(), mint.as_ref()],
-        &ATA_PROGRAM_ID,
+        &anchor_spl::associated_token::ID,
     )
     .0
 }
