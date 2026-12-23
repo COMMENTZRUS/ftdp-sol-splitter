@@ -12,10 +12,13 @@ pub fn transfer_ownership(
     if !ctx.accounts.pending_admin.data_is_empty()
         && *ctx.accounts.pending_admin.owner == *ctx.program_id
     {
-        let mut pending = Account::<PendingAdmin>::try_from(&ctx.accounts.pending_admin)?;
+        let mut data = ctx.accounts.pending_admin.try_borrow_mut_data()?;
+        let mut slice: &[u8] = &data;
+        let mut pending = PendingAdmin::try_deserialize(&mut slice)?;
         pending.pending_admin = Pubkey::default();
         pending.proposed_by = Pubkey::default();
-        pending.exit(ctx.program_id)?;
+        let mut out: &mut [u8] = &mut data;
+        pending.try_serialize(&mut out)?;
     }
     ctx.accounts.splitter_info.owner = new_owner;
     Ok(())
