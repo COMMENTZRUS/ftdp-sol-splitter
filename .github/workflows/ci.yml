@@ -60,5 +60,23 @@ jobs:
         if: matrix.name == 'admin-union'
         run: |
           mkdir -p /tmp/sol-ts-check
-          printf 'declare module "@coral-xyz/anchor";\ndeclare module "../target/types/multi_splitter_solana";\n' > /tmp/sol-ts-check/ambient.d.ts
+          cat <<'EOF' > /tmp/sol-ts-check/ambient.d.ts
+          declare module "@coral-xyz/anchor" {
+            export namespace web3 {
+              export type PublicKey = any;
+              export const PublicKey: any;
+              export const SystemProgram: any;
+            }
+            export class BN {
+              constructor(v: any, base?: any);
+              [key: string]: any;
+            }
+            export class Program<T = any> {
+              [key: string]: any;
+            }
+          }
+          declare module "../target/types/multi_splitter_solana" {
+            export type MultiSplitterSolana = any;
+          }
+          EOF
           npx -y -p typescript tsc --noEmit --target es2020 --module nodenext --moduleResolution nodenext --skipLibCheck /tmp/sol-ts-check/ambient.d.ts admin-union/app/client.ts
