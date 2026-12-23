@@ -59,8 +59,12 @@ jobs:
       - name: Typecheck admin-union TypeScript client syntax
         if: matrix.name == 'admin-union'
         run: |
-          mkdir -p /tmp/sol-ts-check
+          mkdir -p /tmp/sol-ts-check admin-union/target/types
+          cat <<'EOF' > admin-union/target/types/multi_splitter_solana.d.ts
+          export type MultiSplitterSolana = any;
+          EOF
           cat <<'EOF' > /tmp/sol-ts-check/ambient.d.ts
+          declare const Buffer: any;
           declare module "@coral-xyz/anchor" {
             export namespace web3 {
               export type PublicKey = any;
@@ -75,8 +79,6 @@ jobs:
               [key: string]: any;
             }
           }
-          declare module "../target/types/multi_splitter_solana" {
-            export type MultiSplitterSolana = any;
-          }
           EOF
           npx -y -p typescript tsc --noEmit --target es2020 --module nodenext --moduleResolution nodenext --skipLibCheck /tmp/sol-ts-check/ambient.d.ts admin-union/app/client.ts
+          rm -f admin-union/target/types/multi_splitter_solana.d.ts
