@@ -108,22 +108,14 @@ describe("deploy splitter", () => {
         SUPPLY,
         [],
         TOKEN_2022_PROGRAM_ID
-      ),
-      // FTDP-H4: revoke mint_authority so share supply is fixed prior to initialize()
-      createSetAuthorityInstruction(
-        mintKeypair.publicKey,
-        payer.publicKey,
-        AuthorityType.MintTokens,
-        null,
-        [],
-        TOKEN_2022_PROGRAM_ID
       )
     );
 
     const sig1 = await sendAndConfirmTransaction(provider.connection, createMintTx, [payer, mintKeypair]);
     console.log(`Mint created + minted ${SUPPLY} tokens to owner. Tx:`, sig1);
 
-    // 1b. Create Metaplex Metadata Account (Phantom reads this for token name/symbol)
+    // 1b. Create Metaplex Metadata Account BEFORE revoking mint_authority (L-10)
+    //     (Phantom reads this for token name/symbol).
     const umi = createUmi(RPC_URL)
       .use(mplTokenMetadata())
       .use(keypairIdentity(fromWeb3JsKeypair(payer)));
@@ -140,8 +132,23 @@ describe("deploy splitter", () => {
       splTokenProgram: fromWeb3JsPublicKey(TOKEN_2022_PROGRAM_ID),
     });
 
-    const metadataResult = await metadataBuilder.sendAndConfirm(umi);
+    await metadataBuilder.sendAndConfirm(umi);
     console.log(`Metaplex metadata created (${TOKEN_NAME}/${TOKEN_SYMBOL}).`);
+
+    // 1c. Revoke mint_authority so share supply is fixed prior to initialize() (FTDP-H4).
+    //     Best practice (M-8): revoke TransferHook authority to null after verifying initializeExtraAccountMetaList.
+    const revokeMintAuthTx = new Transaction().add(
+      createSetAuthorityInstruction(
+        mintKeypair.publicKey,
+        payer.publicKey,
+        AuthorityType.MintTokens,
+        null,
+        [],
+        TOKEN_2022_PROGRAM_ID
+      )
+    );
+    const sigRevoke = await sendAndConfirmTransaction(provider.connection, revokeMintAuthTx, [payer]);
+    console.log("Mint authority revoked. Tx:", sigRevoke);
 
     // 2. Initialize splitter with split_mints
     const viewer = new MultiSplitterClient(program, mintKeypair.publicKey, payer.publicKey);

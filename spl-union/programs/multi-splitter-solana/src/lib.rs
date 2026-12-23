@@ -9,7 +9,7 @@ pub mod errors;
 pub mod instructions;
 pub mod state;
 
-declare_id!("5L2JmoDTzvb16VfBeNozP8jZBUjQUaA4JB4FzrmqTpLy");
+declare_id!("7SnCic1zDU5M7a4GvYTNHjZH7y4ykbrRknLC5nRmyFsw");
 
 #[program]
 pub mod multi_splitter_solana {

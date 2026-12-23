@@ -33,6 +33,16 @@ class MultiSplitterClient {
             solBalanceInfo: await this.solBalPda(user),
         }
     }
+
+    public async accountsModifyShares(user: anchor.web3.PublicKey) {
+        return {
+            signer: this.signer,
+            splitterInfo: this.splitterInfoPda,
+            solTokenStats: await this.solPda(),
+            userInfo: await this.userPda(user),
+            solBalanceInfo: await this.solBalPda(user),
+        }
+    }
     
     public async accountsTransferOwnership() {
         return {
@@ -77,6 +87,14 @@ class MultiSplitterClient {
     public async accountsAcceptAdmin() {
         return {
             pendingAdminSigner: this.signer,
+            splitterInfo: this.splitterInfoPda,
+            pendingAdmin: await this.pendingAdminPda(),
+        }
+    }
+
+    public async accountsCancelAdminTransfer() {
+        return {
+            signer: this.signer,
             splitterInfo: this.splitterInfoPda,
             pendingAdmin: await this.pendingAdminPda(),
         }
@@ -144,8 +162,12 @@ class MultiSplitterClient {
     public async getShares(user: anchor.web3.PublicKey) {
         return this.userInfo(user).then((info) => {
             return info.shares
-        }).catch((reason) => {
-            return new BN(-1)
+        }).catch((reason: unknown) => {
+            const msg = reason instanceof Error ? reason.message : String(reason);
+            if (/account does not exist|could not find account|has no data/i.test(msg)) {
+                return new BN(-1);
+            }
+            throw reason;
         })
     }
 

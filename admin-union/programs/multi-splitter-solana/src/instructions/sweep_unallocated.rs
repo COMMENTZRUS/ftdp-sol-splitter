@@ -31,6 +31,9 @@ pub fn sweep_unallocated<'info>(
     ctx: Context<'_, '_, 'info, 'info, SweepUnallocated<'info>>,
     amount: u64,
 ) -> Result<()> {
+    // L-9: Checkpoint pre-share deposits into `unallocated` before sweeping.
+    let current_balance = crate::read_payout_balance(&ctx.accounts.splitter_info, ctx.remaining_accounts)?;
+    crate::save_rps(current_balance, &ctx.accounts.splitter_info, &mut ctx.accounts.sol_token_stats);
     apply_sweep_unallocated(&mut ctx.accounts.sol_token_stats, amount)?;
 
     let payout_mint = ctx.accounts.splitter_info.payout_mint;
@@ -43,7 +46,10 @@ pub fn sweep_unallocated<'info>(
         }
         let from_pubkey = ctx.accounts.splitter_info.to_account_info();
         let to_pubkey = ctx.remaining_accounts[0].clone();
-        require!(to_pubkey.key() != Pubkey::default(), MultiSplitterErrors::InvalidOwner);
+        require!(
+            to_pubkey.key() != Pubkey::default() && to_pubkey.key() != splitter_key,
+            MultiSplitterErrors::InvalidBeneficiary
+        );
         require!(
             from_pubkey.lamports().saturating_sub(amount)
                 >= ctx.accounts.splitter_info.initial_lamports,
@@ -65,6 +71,13 @@ pub fn sweep_unallocated<'info>(
             anchor_spl::token::ID,
             MultiSplitterErrors::InvalidTokenProgram
         );
+        // M-6: block self-transfer no-op that corrupts accounting.
+        require!(
+            recipient_ata.key() != splitter_ata.key(),
+            MultiSplitterErrors::InvalidBeneficiary
+        );
+        // M-7: enforce canonical splitter vault ATA.
+        crate::assert_canonical_vault_ata(&splitter_ata.key(), &splitter_key, &payout_mint)?;
         let vault_bal = read_verified_token_account(&splitter_ata, &payout_mint, &splitter_key)?;
         require!(vault_bal >= amount, MultiSplitterErrors::InsufficientBalance);
 

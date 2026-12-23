@@ -5,7 +5,7 @@ pub mod errors;
 pub mod instructions;
 pub mod state;
 
-declare_id!("AufGGM2SdGnPgu1cVLZWwwjKM7BUWosFiEmQ6jYBNnWm");
+declare_id!("5wHkEuLUCebJJ99fTbCqDJsHd6sY2ydfabcUTSb1y8uK");
 
 #[program]
 pub mod multi_splitter_solana {
@@ -48,6 +48,10 @@ pub mod multi_splitter_solana {
 
     pub fn accept_admin(ctx: Context<AcceptAdmin>) -> Result<()> {
         instructions::accept_admin(ctx)
+    }
+
+    pub fn cancel_admin_transfer(ctx: Context<CancelAdminTransfer>) -> Result<()> {
+        instructions::cancel_admin_transfer(ctx)
     }
 
     pub fn set_beneficiary(

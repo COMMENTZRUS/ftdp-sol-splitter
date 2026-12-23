@@ -6,16 +6,20 @@ use crate::state::{PendingAdmin, SplitterInfo, PENDING_ADMIN_SEED};
 /// Pure two-step admin proposal helper (unit-testable off-chain).
 pub fn apply_propose_admin(
     splitter_key: Pubkey,
+    current_admin: Pubkey,
     pending: &mut PendingAdmin,
     new_admin: Pubkey,
 ) -> Result<()> {
     require!(new_admin != Pubkey::default(), MultiSplitterErrors::InvalidOwner);
     pending.splitter = splitter_key;
+    pending.proposed_by = current_admin;
     pending.pending_admin = new_admin;
     Ok(())
 }
 
 /// Pure two-step admin acceptance helper (unit-testable off-chain).
+/// Enforces `pending.proposed_by == splitter.owner` so legacy `transfer_ownership`
+/// immediately invalidates stale pending admin proposals (H-7).
 pub fn apply_accept_admin(
     splitter_key: Pubkey,
     splitter: &mut SplitterInfo,
@@ -23,6 +27,7 @@ pub fn apply_accept_admin(
     caller: Pubkey,
 ) -> Result<Pubkey> {
     require_keys_eq!(pending.splitter, splitter_key, MultiSplitterErrors::Unauthorized);
+    require_keys_eq!(pending.proposed_by, splitter.owner, MultiSplitterErrors::Unauthorized);
     require!(
         pending.pending_admin != Pubkey::default() && caller == pending.pending_admin,
         MultiSplitterErrors::NotPendingAdmin
@@ -30,14 +35,27 @@ pub fn apply_accept_admin(
     let previous = splitter.owner;
     splitter.owner = pending.pending_admin;
     pending.pending_admin = Pubkey::default();
+    pending.proposed_by = Pubkey::default();
     Ok(previous)
+}
+
+/// Pure cancel helper for pending two-step admin handoff.
+pub fn apply_cancel_admin_transfer(
+    splitter_key: Pubkey,
+    pending: &mut PendingAdmin,
+) -> Result<Pubkey> {
+    require_keys_eq!(pending.splitter, splitter_key, MultiSplitterErrors::Unauthorized);
+    let cancelled = pending.pending_admin;
+    pending.pending_admin = Pubkey::default();
+    pending.proposed_by = Pubkey::default();
+    Ok(cancelled)
 }
 
 pub fn propose_admin(ctx: Context<ProposeAdmin>, new_admin: Pubkey) -> Result<()> {
     let splitter_key = ctx.accounts.splitter_info.key();
     let current_admin = ctx.accounts.splitter_info.owner;
     let pending = &mut ctx.accounts.pending_admin;
-    apply_propose_admin(splitter_key, pending, new_admin)?;
+    apply_propose_admin(splitter_key, current_admin, pending, new_admin)?;
     pending.bump = ctx.bumps.pending_admin;
 
     emit!(AdminTransferProposed {
@@ -62,6 +80,18 @@ pub fn accept_admin(ctx: Context<AcceptAdmin>) -> Result<()> {
         splitter: splitter_key,
         previous_admin,
         new_admin: ctx.accounts.splitter_info.owner,
+    });
+    Ok(())
+}
+
+pub fn cancel_admin_transfer(ctx: Context<CancelAdminTransfer>) -> Result<()> {
+    let splitter_key = ctx.accounts.splitter_info.key();
+    let cancelled = apply_cancel_admin_transfer(splitter_key, &mut ctx.accounts.pending_admin)?;
+
+    emit!(AdminTransferCancelled {
+        splitter: splitter_key,
+        current_admin: ctx.accounts.splitter_info.owner,
+        cancelled_pending_admin: cancelled,
     });
     Ok(())
 }
@@ -93,7 +123,22 @@ pub struct AcceptAdmin<'info> {
         seeds = [PENDING_ADMIN_SEED, splitter_info.key().as_ref()],
         bump = pending_admin.bump,
         constraint = pending_admin.splitter == splitter_info.key() @ MultiSplitterErrors::Unauthorized,
+        constraint = pending_admin.proposed_by == splitter_info.owner @ MultiSplitterErrors::Unauthorized,
         constraint = pending_admin.pending_admin == pending_admin_signer.key() @ MultiSplitterErrors::NotPendingAdmin
+    )]
+    pub pending_admin: Account<'info, PendingAdmin>,
+}
+
+#[derive(Accounts)]
+pub struct CancelAdminTransfer<'info> {
+    pub signer: Signer<'info>,
+    #[account(constraint = splitter_info.owner == signer.key() @ MultiSplitterErrors::Unauthorized)]
+    pub splitter_info: Account<'info, SplitterInfo>,
+    #[account(
+        mut,
+        seeds = [PENDING_ADMIN_SEED, splitter_info.key().as_ref()],
+        bump = pending_admin.bump,
+        constraint = pending_admin.splitter == splitter_info.key() @ MultiSplitterErrors::Unauthorized
     )]
     pub pending_admin: Account<'info, PendingAdmin>,
 }
@@ -112,6 +157,13 @@ pub struct AdminTransferred {
     pub new_admin: Pubkey,
 }
 
+#[event]
+pub struct AdminTransferCancelled {
+    pub splitter: Pubkey,
+    pub current_admin: Pubkey,
+    pub cancelled_pending_admin: Pubkey,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -120,6 +172,7 @@ mod tests {
     fn two_step_admin_proposal_and_acceptance() {
         let splitter_key = Pubkey::new_unique();
         let owner = Pubkey::new_unique();
+        let new_owner = Pubkey::new_unique();
         let candidate = Pubkey::new_unique();
         let attacker = Pubkey::new_unique();
 
@@ -130,22 +183,36 @@ mod tests {
         let mut pending = PendingAdmin::default();
 
         // Zero pubkey rejected
-        assert!(apply_propose_admin(splitter_key, &mut pending, Pubkey::default()).is_err());
+        assert!(apply_propose_admin(splitter_key, owner, &mut pending, Pubkey::default()).is_err());
 
         // Propose candidate
-        apply_propose_admin(splitter_key, &mut pending, candidate).unwrap();
+        apply_propose_admin(splitter_key, owner, &mut pending, candidate).unwrap();
         assert_eq!(pending.pending_admin, candidate);
+        assert_eq!(pending.proposed_by, owner);
         assert_eq!(splitter.owner, owner);
 
         // Wrong signer cannot accept
         assert!(apply_accept_admin(splitter_key, &mut splitter, &mut pending, attacker).is_err());
         assert_eq!(splitter.owner, owner);
 
-        // Candidate accepts cleanly and pending_admin clears
+        // H-7: Legacy transfer_ownership invalidates stale pending_admin proposed by previous owner
+        splitter.owner = new_owner;
+        assert!(apply_accept_admin(splitter_key, &mut splitter, &mut pending, candidate).is_err());
+        assert_eq!(splitter.owner, new_owner);
+
+        // Cancel clears pending admin state cleanly
+        let cancelled = apply_cancel_admin_transfer(splitter_key, &mut pending).unwrap();
+        assert_eq!(cancelled, candidate);
+        assert_eq!(pending.pending_admin, Pubkey::default());
+        assert_eq!(pending.proposed_by, Pubkey::default());
+
+        // New owner proposes & candidate accepts cleanly
+        apply_propose_admin(splitter_key, new_owner, &mut pending, candidate).unwrap();
         let prev = apply_accept_admin(splitter_key, &mut splitter, &mut pending, candidate).unwrap();
-        assert_eq!(prev, owner);
+        assert_eq!(prev, new_owner);
         assert_eq!(splitter.owner, candidate);
         assert_eq!(pending.pending_admin, Pubkey::default());
+        assert_eq!(pending.proposed_by, Pubkey::default());
 
         // Replay fails
         assert!(apply_accept_admin(splitter_key, &mut splitter, &mut pending, candidate).is_err());

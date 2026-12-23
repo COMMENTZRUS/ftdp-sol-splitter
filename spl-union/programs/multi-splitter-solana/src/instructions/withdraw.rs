@@ -10,6 +10,24 @@ use anchor_spl::token_2022::spl_token_2022::{
     state::{Account as Token2022Account, Mint as Token2022Mint},
 };
 
+pub const ATA_PROGRAM_ID: Pubkey = anchor_lang::solana_program::pubkey!("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
+
+/// Derives the canonical Associated Token Account address for `(wallet, mint, token_program)`.
+pub fn canonical_ata(wallet: &Pubkey, mint: &Pubkey, token_program: &Pubkey) -> Pubkey {
+    Pubkey::find_program_address(
+        &[wallet.as_ref(), token_program.as_ref(), mint.as_ref()],
+        &ATA_PROGRAM_ID,
+    )
+    .0
+}
+
+/// Verifies `vault_key` equals the splitter PDA's canonical SPL Associated Token Account (M-7).
+pub fn assert_canonical_vault_ata(vault_key: &Pubkey, splitter_key: &Pubkey, mint: &Pubkey) -> Result<()> {
+    let expected = canonical_ata(splitter_key, mint, &anchor_spl::token::ID);
+    require_keys_eq!(*vault_key, expected, MultiSplitterErrors::InvalidAccountOwner);
+    Ok(())
+}
+
 // amount 0 means withdraw ALL
 
 pub fn withdraw<'info>(ctx: Context<'_, '_, 'info, 'info, Withdraw<'info>>, token_index: u8, amount: u64) -> Result<()> {
@@ -52,7 +70,12 @@ pub fn withdraw<'info>(ctx: Context<'_, '_, 'info, 'info, Withdraw<'info>>, toke
         if ctx.remaining_accounts.len() < 3 {
             return Err(ProgramError::NotEnoughAccountKeys.into());
         }
-        // SPL: verify splitter ATA program owner, mint & authority match (split_mint, splitter_info)
+        // SPL: verify splitter ATA is canonical and matches (split_mint, splitter_info) (M-7)
+        assert_canonical_vault_ata(
+            &ctx.remaining_accounts[0].key(),
+            &splitter_info.key(),
+            &split_mint,
+        )?;
         let bal = read_verified_token_account(
             &ctx.remaining_accounts[0],
             &split_mint,
@@ -174,4 +197,19 @@ pub struct Withdraw<'info> {
         bump
     )]
     pub token_stats: Account<'info, TokenStats>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn canonical_vault_ata_rejects_non_canonical_accounts() {
+        let splitter = Pubkey::new_unique();
+        let mint = Pubkey::new_unique();
+        let valid = canonical_ata(&splitter, &mint, &anchor_spl::token::ID);
+        let bogus = Pubkey::new_unique();
+        assert!(assert_canonical_vault_ata(&valid, &splitter, &mint).is_ok());
+        assert!(assert_canonical_vault_ata(&bogus, &splitter, &mint).is_err());
+    }
 }

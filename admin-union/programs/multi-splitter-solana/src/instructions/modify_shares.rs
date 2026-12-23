@@ -6,6 +6,23 @@ use crate::state::user_info::*;
 use anchor_lang::prelude::*;
 
 pub const RPS_PRECISION: u128 = 1_000_000_000_000_000_000;
+pub const ATA_PROGRAM_ID: Pubkey = anchor_lang::solana_program::pubkey!("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
+
+/// Derives the canonical Associated Token Account address for `(wallet, mint, token_program)`.
+pub fn canonical_ata(wallet: &Pubkey, mint: &Pubkey, token_program: &Pubkey) -> Pubkey {
+    Pubkey::find_program_address(
+        &[wallet.as_ref(), token_program.as_ref(), mint.as_ref()],
+        &ATA_PROGRAM_ID,
+    )
+    .0
+}
+
+/// Enforces that `vault_key` is the splitter PDA's canonical SPL Associated Token Account (M-7).
+pub fn assert_canonical_vault_ata(vault_key: &Pubkey, splitter_key: &Pubkey, mint: &Pubkey) -> Result<()> {
+    let expected = canonical_ata(splitter_key, mint, &anchor_spl::token::ID);
+    require_keys_eq!(*vault_key, expected, MultiSplitterErrors::InvalidAccountOwner);
+    Ok(())
+}
 
 /// Verifies an SPL Token account is owned by `anchor_spl::token::ID`, matches `expected_mint`
 /// and `expected_owner`, and returns its `u64` token balance.
@@ -50,6 +67,11 @@ pub fn read_payout_balance<'a, 'b>(
     if remaining_accounts.is_empty() {
         return Err(ProgramError::NotEnoughAccountKeys.into());
     }
+    assert_canonical_vault_ata(
+        &remaining_accounts[0].key(),
+        &splitter_info.key(),
+        &splitter_info.payout_mint,
+    )?;
     read_verified_token_account(
         &remaining_accounts[0],
         &splitter_info.payout_mint,
@@ -246,7 +268,7 @@ pub fn modify_shares(
 pub struct ModifyShares<'info> {
     pub signer: Signer<'info>,
     // onlyOwner
-    #[account(mut, constraint = splitter_info.owner == signer.key())]
+    #[account(mut, constraint = splitter_info.owner == signer.key() @ MultiSplitterErrors::Unauthorized)]
     pub splitter_info: Account<'info, SplitterInfo>,
     #[account(
             mut,
@@ -322,5 +344,15 @@ mod tests {
         save_rps_pure(1000, 1_000_000, &mut stats);
         assert_eq!(stats.last_recorded_rps, 1_000u128 * RPS_PRECISION);
         assert_eq!(stats.last_recorded_total_received, 1_000_000);
+    }
+
+    #[test]
+    fn canonical_vault_ata_rejects_arbitrary_token_accounts() {
+        let splitter = Pubkey::new_unique();
+        let mint = Pubkey::new_unique();
+        let valid_ata = canonical_ata(&splitter, &mint, &anchor_spl::token::ID);
+        let bogus = Pubkey::new_unique();
+        assert!(assert_canonical_vault_ata(&valid_ata, &splitter, &mint).is_ok());
+        assert!(assert_canonical_vault_ata(&bogus, &splitter, &mint).is_err());
     }
 }

@@ -5,10 +5,13 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-multi_splitter_solana = "5L2JmoDTzvb16VfBeNozP8jZBUjQUaA4JB4FzrmqTpLy"
+multi_splitter_solana = "7SnCic1zDU5M7a4GvYTNHjZH7y4ykbrRknLC5nRmyFsw"
 
 [programs.devnet]
-multi_splitter_solana = "5L2JmoDTzvb16VfBeNozP8jZBUjQUaA4JB4FzrmqTpLy"
+multi_splitter_solana = "9xy7QDAj6mb7HNJScUhuFFGiiy5sEkiLXapXsX4bn3ue"
+
+[programs.mainnet]
+multi_splitter_solana = "7SnCic1zDU5M7a4GvYTNHjZH7y4ykbrRknLC5nRmyFsw"
 
 [registry]
 url = "https://api.apr.dev"

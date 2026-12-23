@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   solana-programs:
     runs-on: ubuntu-latest
@@ -15,16 +18,21 @@ jobs:
           - name: admin-union
             dir: admin-union
             anchor_version: "0.30.1"
+            mainnet_id: "5wHkEuLUCebJJ99fTbCqDJsHd6sY2ydfabcUTSb1y8uK"
           - name: spl-union
             dir: spl-union
             anchor_version: "0.32.1"
+            mainnet_id: "7SnCic1zDU5M7a4GvYTNHjZH7y4ykbrRknLC5nRmyFsw"
     steps:
       - uses: actions/checkout@v4
-      - name: Verify pinned Anchor version (${{ matrix.anchor_version }}) in Cargo.toml
+      - name: Verify pinned Anchor deps & canonical Mainnet declare_id!
         working-directory: ${{ matrix.dir }}
         run: |
           echo "Testing ${{ matrix.name }} (pinned Anchor ${{ matrix.anchor_version }})"
           grep -q 'anchor-lang = .*${{ matrix.anchor_version }}' programs/multi-splitter-solana/Cargo.toml
+          grep -q 'anchor-spl = .*${{ matrix.anchor_version }}' programs/multi-splitter-solana/Cargo.toml
+          grep -q 'declare_id!("${{ matrix.mainnet_id }}")' programs/multi-splitter-solana/src/lib.rs
+          grep -q '${{ matrix.mainnet_id }}' Anchor.toml
       - name: Run Rust unit tests (cargo test --lib)
         working-directory: ${{ matrix.dir }}
         run: cargo test --lib

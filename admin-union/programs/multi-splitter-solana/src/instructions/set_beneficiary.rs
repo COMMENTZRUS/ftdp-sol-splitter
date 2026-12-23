@@ -20,10 +20,18 @@ pub fn resolve_beneficiary(
     }
 }
 
-pub fn set_beneficiary(ctx: Context<SetBeneficiary>, new_beneficiary: Pubkey) -> Result<()> {
-    require!(new_beneficiary != Pubkey::default(), MultiSplitterErrors::InvalidBeneficiary);
+/// Validates that a beneficiary override is neither zero nor the splitter PDA itself (M-6).
+pub fn validate_beneficiary(splitter_key: Pubkey, new_beneficiary: Pubkey) -> Result<()> {
+    require!(
+        new_beneficiary != Pubkey::default() && new_beneficiary != splitter_key,
+        MultiSplitterErrors::InvalidBeneficiary
+    );
+    Ok(())
+}
 
+pub fn set_beneficiary(ctx: Context<SetBeneficiary>, new_beneficiary: Pubkey) -> Result<()> {
     let splitter_key = ctx.accounts.splitter_info.key();
+    validate_beneficiary(splitter_key, new_beneficiary)?;
     let user_key = ctx.accounts.signer.key();
     let rec = &mut ctx.accounts.user_beneficiary;
     rec.splitter = splitter_key;
@@ -99,5 +107,10 @@ mod tests {
             bump: 255,
         };
         assert!(resolve_beneficiary(splitter, user, Some(&zero)).is_err());
+
+        // M-6: self-redirect to splitter PDA rejected
+        assert!(validate_beneficiary(splitter, splitter).is_err());
+        assert!(validate_beneficiary(splitter, Pubkey::default()).is_err());
+        assert!(validate_beneficiary(splitter, cold_wallet).is_ok());
     }
 }

@@ -16,6 +16,6 @@ pub fn transfer_ownership (
 pub struct TransferOwnership<'info> {
     pub signer: Signer<'info>,
     // onlyOwner
-    #[account(mut, constraint = splitter_info.owner == signer.key())]
+    #[account(mut, constraint = splitter_info.owner == signer.key() @ MultiSplitterErrors::Unauthorized)]
     pub splitter_info: Account<'info, SplitterInfo>
 }

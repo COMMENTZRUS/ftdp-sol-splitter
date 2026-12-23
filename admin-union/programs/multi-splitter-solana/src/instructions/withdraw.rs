@@ -64,6 +64,9 @@ pub fn withdraw<'info>(ctx: Context<'_, '_, 'info, 'info, Withdraw<'info>>, amou
         if payout_mint == Pubkey::default() {
             // Native SOL mode: preserve rent-exempt reserve (`initial_lamports`)
             let from_pubkey = ctx.accounts.splitter_info.to_account_info();
+            if ctx.remaining_accounts.len() == 1 {
+                return Err(ProgramError::NotEnoughAccountKeys.into());
+            }
             let to_pubkey = if ctx.remaining_accounts.len() >= 2 {
                 let target_beneficiary = load_verified_beneficiary(
                     &splitter_key,
@@ -80,6 +83,10 @@ pub fn withdraw<'info>(ctx: Context<'_, '_, 'info, 'info, Withdraw<'info>>, amou
             } else {
                 ctx.accounts.user.to_account_info()
             };
+            require!(
+                to_pubkey.key() != splitter_key,
+                MultiSplitterErrors::InvalidBeneficiary
+            );
             require!(
                 from_pubkey.lamports().saturating_sub(to_withdraw) >= ctx.accounts.splitter_info.initial_lamports,
                 MultiSplitterErrors::InsufficientBalance
@@ -105,7 +112,12 @@ pub fn withdraw<'info>(ctx: Context<'_, '_, 'info, 'info, Withdraw<'info>>, amou
             } else {
                 user_key
             };
-            // Verify destination ATA is SPL Token owned, holds `payout_mint`, and belongs to `expected_owner`
+            // Verify destination ATA is SPL Token owned, holds `payout_mint`, belongs to `expected_owner`,
+            // and is distinct from `splitter_ata` (M-6 self-transfer no-op guard).
+            require!(
+                dest_ata.key() != splitter_ata.key(),
+                MultiSplitterErrors::InvalidBeneficiary
+            );
             read_verified_token_account(&dest_ata, &payout_mint, &expected_owner)?;
 
             let splitter_id_bytes = ctx.accounts.splitter_info.splitter_id.as_bytes();

@@ -9,6 +9,11 @@ use crate::errors::MultiSplitterErrors;
 use crate::state::splitter_info::*;
 use super::verify_transfer_hook_authority;
 
+/// Computes the additional lamports needed to reach rent-exemption (M-9 pre-funding DoS fix).
+pub fn rent_deficit_lamports(required_lamports: u64, current_lamports: u64) -> u64 {
+    required_lamports.saturating_sub(current_lamports)
+}
+
 pub fn initialize_extra_account_meta_list(
     ctx: Context<InitializeExtraAccountMetaList>,
 ) -> Result<()> {
@@ -103,17 +108,41 @@ pub fn initialize_extra_account_meta_list(
         &[ctx.bumps.extra_account_meta_list],
     ];
 
-    system_program::create_account(
+    // M-9: Use rent-deficit transfer + allocate + assign so 1-lamport pre-funding cannot DoS init.
+    let target = ctx.accounts.extra_account_meta_list.to_account_info();
+    require!(target.data_is_empty(), MultiSplitterErrors::InvalidPda);
+    require_keys_eq!(*target.owner, system_program::ID, MultiSplitterErrors::InvalidAccountOwner);
+    let deficit = rent_deficit_lamports(lamports, target.lamports());
+    if deficit > 0 {
+        system_program::transfer(
+            CpiContext::new(
+                ctx.accounts.system_program.to_account_info(),
+                system_program::Transfer {
+                    from: ctx.accounts.payer.to_account_info(),
+                    to: target.clone(),
+                },
+            ),
+            deficit,
+        )?;
+    }
+    system_program::allocate(
         CpiContext::new(
             ctx.accounts.system_program.to_account_info(),
-            system_program::CreateAccount {
-                from: ctx.accounts.payer.to_account_info(),
-                to: ctx.accounts.extra_account_meta_list.to_account_info(),
+            system_program::Allocate {
+                account_to_allocate: target.clone(),
             },
         )
         .with_signer(&[signer_seeds]),
-        lamports,
         account_size,
+    )?;
+    system_program::assign(
+        CpiContext::new(
+            ctx.accounts.system_program.to_account_info(),
+            system_program::Assign {
+                account_to_assign: target,
+            },
+        )
+        .with_signer(&[signer_seeds]),
         ctx.program_id,
     )?;
 
@@ -123,6 +152,18 @@ pub fn initialize_extra_account_meta_list(
     )?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rent_deficit_handles_prefunded_accounts_safely() {
+        assert_eq!(rent_deficit_lamports(1_000_000, 0), 1_000_000);
+        assert_eq!(rent_deficit_lamports(1_000_000, 1), 999_999);
+        assert_eq!(rent_deficit_lamports(1_000_000, 1_500_000), 0);
+    }
 }
 
 #[derive(Accounts)]

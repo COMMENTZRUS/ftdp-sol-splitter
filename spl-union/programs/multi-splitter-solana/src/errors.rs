@@ -26,4 +26,6 @@ pub enum MultiSplitterErrors {
     InvalidMintSupply,
     #[msg("Token account BalanceInfo is not registered")]
     AccountNotRegistered,
+    #[msg("Transfer fee extension is not supported")]
+    TransferFeeNotSupported,
 }

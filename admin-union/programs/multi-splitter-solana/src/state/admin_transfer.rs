@@ -8,10 +8,11 @@ pub const PENDING_ADMIN_SEED: &[u8] = b"pending_admin";
 #[derive(Default)]
 pub struct PendingAdmin {
     pub splitter: Pubkey,
+    pub proposed_by: Pubkey,
     pub pending_admin: Pubkey,
     pub bump: u8,
 }
 
 impl PendingAdmin {
-    pub const SPACE: usize = 8 + 32 + 32 + 1;
+    pub const SPACE: usize = 8 + 32 + 32 + 32 + 1;
 }

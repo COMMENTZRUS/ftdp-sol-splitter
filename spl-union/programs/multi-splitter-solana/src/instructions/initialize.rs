@@ -26,11 +26,15 @@ pub fn verify_transfer_hook_authority(
     );
     let mint_data = mint_info.try_borrow_data()?;
     let mint_state = StateWithExtensions::<Token2022Mint>::unpack(&mint_data)?;
-    // Reject ConfidentialTransferMint: confidential transfers bypass Token-2022 TransferHook
+    // Reject ConfidentialTransferMint (bypasses TransferHook) and TransferFeeConfig (breaks balance accounting, M-8)
     let ext_types = mint_state.get_extension_types()?;
     require!(
         !ext_types.contains(&ExtensionType::ConfidentialTransferMint),
         MultiSplitterErrors::InvalidMintSupply
+    );
+    require!(
+        !ext_types.contains(&ExtensionType::TransferFeeConfig),
+        MultiSplitterErrors::TransferFeeNotSupported
     );
     let hook_ext = mint_state
         .get_extension::<TransferHook>()
