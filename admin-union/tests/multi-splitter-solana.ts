@@ -120,4 +120,114 @@ describe("multi-splitter-solana", () => {
     //await viewer.debugInfo(u2.publicKey)   
 
   });
+
+  it("v2 instructions: propose_admin, cancel_admin_transfer, accept_admin, transfer_ownership clears pending, set_beneficiary, sweep_unallocated & SPL mode", async () => {
+    const splitterName = "s-v2";
+    const newOwner = web3.Keypair.generate();
+    const candidate = web3.Keypair.generate();
+    const coldWallet = web3.Keypair.generate();
+    const user = web3.Keypair.generate();
+    const treasury = web3.Keypair.generate();
+    const payer = web3.Keypair.generate();
+
+    await provider.connection.requestAirdrop(payer.publicKey, 10 * web3.LAMPORTS_PER_SOL);
+    await provider.connection.requestAirdrop(user.publicKey, web3.LAMPORTS_PER_SOL);
+    await provider.connection.requestAirdrop(newOwner.publicKey, web3.LAMPORTS_PER_SOL);
+    await provider.connection.requestAirdrop(candidate.publicKey, web3.LAMPORTS_PER_SOL);
+
+    const [splitterInfoPda] = web3.PublicKey.findProgramAddressSync(
+      [Buffer.from(splitterName), keypair.toBuffer()],
+      program.programId
+    );
+    const adminClient = new MultiSplitterClient(program, splitterInfoPda, keypair);
+    await program.methods
+      .initialize(splitterName, web3.PublicKey.default)
+      .accounts(await adminClient.accountsInitialize())
+      .rpc();
+
+    // Deposit pre-share funds -> sweep_unallocated to treasury
+    const preShareTx = new web3.Transaction().add(
+      web3.SystemProgram.transfer({
+        fromPubkey: payer.publicKey,
+        toPubkey: splitterInfoPda,
+        lamports: 50000,
+      })
+    );
+    await web3.sendAndConfirmTransaction(provider.connection, preShareTx, [payer]);
+    const treasuryBefore = await provider.connection.getBalance(treasury.publicKey);
+    await program.methods
+      .sweepUnallocated(new BN(20000))
+      .accounts(await adminClient.accountsSweepUnallocated())
+      .remainingAccounts([{ pubkey: treasury.publicKey, isSigner: false, isWritable: true }])
+      .rpc();
+    const treasuryAfter = await provider.connection.getBalance(treasury.publicKey);
+    if (treasuryAfter - treasuryBefore !== 20000) {
+      throw new Error(`Expected treasury sweep +20000, got ${treasuryAfter - treasuryBefore}`);
+    }
+
+    // Add user & set beneficiary override
+    await program.methods
+      .addUser(user.publicKey, new BN(100))
+      .accounts(await adminClient.accountsAddModifyUser(user.publicKey))
+      .rpc();
+    await program.methods
+      .setBeneficiary(coldWallet.publicKey)
+      .accounts(await adminClient.accountsSetBeneficiary(user.publicKey))
+      .signers([user])
+      .rpc();
+
+    // Propose & cancel admin transfer
+    await program.methods
+      .proposeAdmin(candidate.publicKey)
+      .accounts(await adminClient.accountsProposeAdmin())
+      .rpc();
+    await program.methods
+      .cancelAdminTransfer()
+      .accounts(await adminClient.accountsCancelAdminTransfer())
+      .rpc();
+
+    // Propose C, then legacy transfer_ownership to B, then back to A -> C cannot accept
+    await program.methods
+      .proposeAdmin(candidate.publicKey)
+      .accounts(await adminClient.accountsProposeAdmin())
+      .rpc();
+    await program.methods
+      .transferOwnership(newOwner.publicKey)
+      .accounts(await adminClient.accountsTransferOwnership())
+      .rpc();
+    const bClient = new MultiSplitterClient(program, splitterInfoPda, newOwner.publicKey);
+    await program.methods
+      .transferOwnership(keypair)
+      .accounts(await bClient.accountsTransferOwnership())
+      .signers([newOwner])
+      .rpc();
+    let resurrected = false;
+    const cClient = new MultiSplitterClient(program, splitterInfoPda, candidate.publicKey);
+    try {
+      await program.methods
+        .acceptAdmin()
+        .accounts(await cClient.accountsAcceptAdmin())
+        .signers([candidate])
+        .rpc();
+      resurrected = true;
+    } catch {
+      resurrected = false;
+    }
+    if (resurrected) throw new Error("Stale PendingAdmin must not resurrect on A -> B -> A");
+
+    // Clean 2-step propose -> accept
+    await program.methods
+      .proposeAdmin(candidate.publicKey)
+      .accounts(await adminClient.accountsProposeAdmin())
+      .rpc();
+    await program.methods
+      .acceptAdmin()
+      .accounts(await cClient.accountsAcceptAdmin())
+      .signers([candidate])
+      .rpc();
+    const info = await adminClient.splitterInfo();
+    if (!info.owner.equals(candidate.publicKey)) {
+      throw new Error("Expected candidate to become owner via acceptAdmin");
+    }
+  });
 });

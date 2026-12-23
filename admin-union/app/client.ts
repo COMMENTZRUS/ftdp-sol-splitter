@@ -48,6 +48,7 @@ class MultiSplitterClient {
         return {
             signer: this.signer,
             splitterInfo: this.splitterInfoPda,
+            pendingAdmin: await this.pendingAdminPda(),
         }
     }
 

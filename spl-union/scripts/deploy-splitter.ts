@@ -32,7 +32,6 @@ const DECIMALS = Number(process.env.FTDP_SPL_DECIMALS || 0);
 const TOKEN_NAME = process.env.FTDP_UNION_TOKEN_NAME || "FTDP Data Union Share";
 const TOKEN_SYMBOL = process.env.FTDP_UNION_TOKEN_SYMBOL || "FTDU";
 const TOKEN_URI = process.env.FTDP_UNION_TOKEN_URI || "https://fairtradedata.org/metadata/union.json";
-const RPC_URL = process.env.FTDP_SOLANA_RPC_URL || "https://api.devnet.solana.com";
 if (!process.env.FTDP_SOLANA_OWNER) {
   throw new Error("Set FTDP_SOLANA_OWNER env var to the Solana Data Union owner/multisig pubkey");
 }
@@ -116,7 +115,8 @@ describe("deploy splitter", () => {
 
     // 1b. Create Metaplex Metadata Account BEFORE revoking mint_authority (L-10)
     //     (Phantom reads this for token name/symbol).
-    const umi = createUmi(RPC_URL)
+    const rpcUrl = process.env.FTDP_SOLANA_RPC_URL || process.env.ANCHOR_PROVIDER_URL || provider.connection.rpcEndpoint;
+    const umi = createUmi(rpcUrl)
       .use(mplTokenMetadata())
       .use(keypairIdentity(fromWeb3JsKeypair(payer)));
 
@@ -189,6 +189,20 @@ describe("deploy splitter", () => {
       .signers([payer])
       .rpc();
     console.log("ExtraAccountMetaList initialized. Tx:", sig3);
+
+    // 3b. M-8: Permanently revoke TransferHook authority to null so the hook can never be detached.
+    const revokeHookAuthTx = new Transaction().add(
+      createSetAuthorityInstruction(
+        mintKeypair.publicKey,
+        payer.publicKey,
+        AuthorityType.TransferHook,
+        null,
+        [],
+        TOKEN_2022_PROGRAM_ID
+      )
+    );
+    const sigRevokeHook = await sendAndConfirmTransaction(provider.connection, revokeHookAuthTx, [payer]);
+    console.log("TransferHook authority permanently revoked (null). Tx:", sigRevokeHook);
 
     // 4. Register owner (keyed by Token-2022 ATA address; users pay rent directly since FTDP-H4)
     const sig4 = await program.methods

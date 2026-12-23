@@ -14,7 +14,10 @@ pub fn resolve_beneficiary(
         Some(rec) => {
             require_keys_eq!(rec.splitter, splitter_key, MultiSplitterErrors::InvalidBeneficiaryAccount);
             require_keys_eq!(rec.user, user_key, MultiSplitterErrors::InvalidBeneficiaryAccount);
-            require!(rec.beneficiary != Pubkey::default(), MultiSplitterErrors::InvalidBeneficiary);
+            require!(
+                rec.beneficiary != Pubkey::default() && rec.beneficiary != splitter_key,
+                MultiSplitterErrors::InvalidBeneficiary
+            );
             Ok(rec.beneficiary)
         }
     }
@@ -108,7 +111,14 @@ mod tests {
         };
         assert!(resolve_beneficiary(splitter, user, Some(&zero)).is_err());
 
-        // M-6: self-redirect to splitter PDA rejected
+        // M-6: self-redirect to splitter PDA rejected (both on write and resolve)
+        let self_ben = UserBeneficiary {
+            splitter,
+            user,
+            beneficiary: splitter,
+            bump: 255,
+        };
+        assert!(resolve_beneficiary(splitter, user, Some(&self_ben)).is_err());
         assert!(validate_beneficiary(splitter, splitter).is_err());
         assert!(validate_beneficiary(splitter, Pubkey::default()).is_err());
         assert!(validate_beneficiary(splitter, cold_wallet).is_ok());

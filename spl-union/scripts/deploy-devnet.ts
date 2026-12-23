@@ -139,6 +139,20 @@ async function main() {
     .rpc();
   console.log("Extra account metas initialized:", sig3);
 
+  // M-8: Permanently revoke TransferHook authority to null so withdrawals unlock cleanly.
+  const revokeHookTx = new Transaction().add(
+    createSetAuthorityInstruction(
+      mintKeypair.publicKey,
+      payer.publicKey,
+      AuthorityType.TransferHook,
+      null,
+      [],
+      TOKEN_2022_PROGRAM_ID
+    )
+  );
+  const sigRevokeHook = await sendAndConfirmTransaction(connection, revokeHookTx, [payer.payer]);
+  console.log("TransferHook authority permanently revoked (null):", sigRevokeHook);
+
   console.log("\n=== DEPLOYMENT COMPLETE ===");
   console.log("Mint:", mintKeypair.publicKey.toString());
   console.log("Splitter PDA:", viewer.splitterInfoPda.toString());
@@ -147,4 +161,7 @@ async function main() {
   console.log("Shares:", MINT_AMOUNT);
 }
 
-main().catch(console.error);
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

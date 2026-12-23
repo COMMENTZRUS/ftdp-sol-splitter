@@ -19,20 +19,43 @@ jobs:
             dir: admin-union
             anchor_version: "0.30.1"
             mainnet_id: "5wHkEuLUCebJJ99fTbCqDJsHd6sY2ydfabcUTSb1y8uK"
+            devnet_id: "22fCzmUfZDyEK8rYvAUsvAwdxgbreooZsnUfYLBU4hfh"
           - name: spl-union
             dir: spl-union
             anchor_version: "0.32.1"
             mainnet_id: "7SnCic1zDU5M7a4GvYTNHjZH7y4ykbrRknLC5nRmyFsw"
+            devnet_id: "9xy7QDAj6mb7HNJScUhuFFGiiy5sEkiLXapXsX4bn3ue"
     steps:
       - uses: actions/checkout@v4
-      - name: Verify pinned Anchor deps & canonical Mainnet declare_id!
+      - name: Verify pinned Anchor deps & canonical Mainnet/Devnet declare_id! + Anchor.toml parity
         working-directory: ${{ matrix.dir }}
+        env:
+          ANCHOR_VERSION: ${{ matrix.anchor_version }}
+          MAINNET_ID: ${{ matrix.mainnet_id }}
+          DEVNET_ID: ${{ matrix.devnet_id }}
         run: |
-          echo "Testing ${{ matrix.name }} (pinned Anchor ${{ matrix.anchor_version }})"
-          grep -q 'anchor-lang = .*${{ matrix.anchor_version }}' programs/multi-splitter-solana/Cargo.toml
-          grep -q 'anchor-spl = .*${{ matrix.anchor_version }}' programs/multi-splitter-solana/Cargo.toml
-          grep -q 'declare_id!("${{ matrix.mainnet_id }}")' programs/multi-splitter-solana/src/lib.rs
-          grep -q '${{ matrix.mainnet_id }}' Anchor.toml
+          echo "Testing ${{ matrix.name }} (pinned Anchor $ANCHOR_VERSION)"
+          grep -q "anchor-lang = .*$ANCHOR_VERSION" programs/multi-splitter-solana/Cargo.toml
+          grep -q "anchor-spl = .*$ANCHOR_VERSION" programs/multi-splitter-solana/Cargo.toml
+          grep -q "declare_id!(\"$MAINNET_ID\")" programs/multi-splitter-solana/src/lib.rs
+          python3 -c '
+          import os, tomllib
+          with open("Anchor.toml", "rb") as f:
+              data = tomllib.load(f)
+          programs = data.get("programs", {})
+          m_val = programs.get("mainnet", {}).get("multi_splitter_solana")
+          d_val = programs.get("devnet", {}).get("multi_splitter_solana")
+          assert m_val == os.environ["MAINNET_ID"], f"mainnet mismatch: {m_val}"
+          assert d_val == os.environ["DEVNET_ID"], f"devnet mismatch: {d_val}"
+          print("Anchor.toml parity OK:", m_val, d_val)
+          '
       - name: Run Rust unit tests (cargo test --lib)
         working-directory: ${{ matrix.dir }}
         run: cargo test --lib
+      - uses: actions/setup-node@v4
+        if: matrix.name == 'admin-union'
+        with:
+          node-version: "22"
+      - name: Typecheck admin-union TypeScript client syntax
+        if: matrix.name == 'admin-union'
+        run: npx -y -p typescript tsc --noEmit --target es2020 --module commonjs --moduleResolution node --skipLibCheck admin-union/app/client.ts

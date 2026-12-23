@@ -47,7 +47,9 @@ pub fn sweep_unallocated<'info>(
         let from_pubkey = ctx.accounts.splitter_info.to_account_info();
         let to_pubkey = ctx.remaining_accounts[0].clone();
         require!(
-            to_pubkey.key() != Pubkey::default() && to_pubkey.key() != splitter_key,
+            to_pubkey.key() != Pubkey::default()
+                && to_pubkey.key() != splitter_key
+                && to_pubkey.key() != ctx.accounts.sol_token_stats.key(),
             MultiSplitterErrors::InvalidBeneficiary
         );
         require!(
@@ -95,6 +97,11 @@ pub fn sweep_unallocated<'info>(
             let mint = Pubkey::try_from(&data[0..32]).unwrap();
             require_keys_eq!(mint, payout_mint, MultiSplitterErrors::MintMismatch);
             recipient_owner = Pubkey::try_from(&data[32..64]).unwrap();
+            // Prevent sweeping into a non-canonical SPL account owned by the splitter PDA (lockup risk).
+            require!(
+                recipient_owner != splitter_key,
+                MultiSplitterErrors::InvalidBeneficiary
+            );
         }
 
         let splitter_id_bytes = ctx.accounts.splitter_info.splitter_id.as_bytes();

@@ -195,18 +195,19 @@ mod tests {
         assert!(apply_accept_admin(splitter_key, &mut splitter, &mut pending, attacker).is_err());
         assert_eq!(splitter.owner, owner);
 
-        // H-7: Legacy transfer_ownership invalidates stale pending_admin proposed by previous owner
-        splitter.owner = new_owner;
-        assert!(apply_accept_admin(splitter_key, &mut splitter, &mut pending, candidate).is_err());
-        assert_eq!(splitter.owner, new_owner);
-
-        // Cancel clears pending admin state cleanly
+        // H-7: Legacy transfer_ownership clears & invalidates stale pending_admin so A -> B -> A cannot resurrect C
         let cancelled = apply_cancel_admin_transfer(splitter_key, &mut pending).unwrap();
         assert_eq!(cancelled, candidate);
+        splitter.owner = new_owner;
+        assert!(apply_accept_admin(splitter_key, &mut splitter, &mut pending, candidate).is_err());
+        splitter.owner = owner;
+        assert!(apply_accept_admin(splitter_key, &mut splitter, &mut pending, candidate).is_err());
+        assert_eq!(splitter.owner, owner);
         assert_eq!(pending.pending_admin, Pubkey::default());
         assert_eq!(pending.proposed_by, Pubkey::default());
 
         // New owner proposes & candidate accepts cleanly
+        splitter.owner = new_owner;
         apply_propose_admin(splitter_key, new_owner, &mut pending, candidate).unwrap();
         let prev = apply_accept_admin(splitter_key, &mut splitter, &mut pending, candidate).unwrap();
         assert_eq!(prev, new_owner);

@@ -82,6 +82,12 @@ pub fn withdraw<'info>(ctx: Context<'_, '_, 'info, 'info, Withdraw<'info>>, toke
         (bal, 0u64)
     };
 
+    // M-8: Require TransferHook.authority == None (permanently revoked) before authorizing withdrawals.
+    crate::instructions::initialize::verify_transfer_hook_locked(
+        &ctx.accounts.mint.to_account_info(),
+        ctx.program_id,
+    )?;
+
     // Read live mint.supply (verified Token-2022 mint) so burns never strand future revenue.
     // Crucially, checkpoint BOTH save_rps_at and save_accrual_at BEFORE paying out:
     //  - save_rps_at prevents post-burn re-division of already-withdrawn streams (strict solvency).

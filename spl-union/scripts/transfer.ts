@@ -85,4 +85,7 @@ async function main() {
   console.log("Transfer complete:", sig);
 }
 
-main().catch(console.error);
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

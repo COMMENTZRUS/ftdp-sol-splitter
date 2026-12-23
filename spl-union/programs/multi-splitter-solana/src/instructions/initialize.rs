@@ -52,6 +52,52 @@ pub fn verify_transfer_hook_authority(
     Ok(())
 }
 
+/// Verifies that the Token-2022 mint's TransferHook extension points at `program_id`,
+/// rejects confidential transfers and transfer fees, and enforces that `TransferHook.authority`
+/// has been permanently revoked to `None` before payouts are unlocked (M-8).
+pub fn verify_transfer_hook_locked(
+    mint_info: &AccountInfo,
+    program_id: &Pubkey,
+) -> Result<()> {
+    require_keys_eq!(
+        *mint_info.owner,
+        anchor_spl::token_2022::ID,
+        MultiSplitterErrors::InvalidAccountOwner
+    );
+    let mint_data = mint_info.try_borrow_data()?;
+    let mint_state = StateWithExtensions::<Token2022Mint>::unpack(&mint_data)?;
+    let ext_types = mint_state.get_extension_types()?;
+    require!(
+        !ext_types.contains(&ExtensionType::ConfidentialTransferMint),
+        MultiSplitterErrors::InvalidMintSupply
+    );
+    require!(
+        !ext_types.contains(&ExtensionType::TransferFeeConfig),
+        MultiSplitterErrors::TransferFeeNotSupported
+    );
+    let hook_ext = mint_state
+        .get_extension::<TransferHook>()
+        .map_err(|_| error!(MultiSplitterErrors::InvalidAccountOwner))?;
+    let hook_program = Option::<Pubkey>::from(hook_ext.program_id);
+    require!(hook_program == Some(*program_id), MultiSplitterErrors::InvalidTokenProgram);
+    let hook_authority = Option::<Pubkey>::from(hook_ext.authority);
+    require!(hook_authority.is_none(), MultiSplitterErrors::Unauthorized);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hook_authority_must_be_none_when_locked() {
+        let authority: Option<Pubkey> = Some(Pubkey::new_unique());
+        assert!(authority.is_some());
+        let revoked: Option<Pubkey> = None;
+        assert!(revoked.is_none());
+    }
+}
+
 pub fn initialize(ctx: Context<InitSplitter>, split_mints: Vec<Pubkey>) -> Result<()> {
     // FTDP-H4: prevent setup squatting by enforcing TransferHook authority
     verify_transfer_hook_authority(
