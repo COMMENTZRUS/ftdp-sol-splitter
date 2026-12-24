@@ -28,4 +28,6 @@ pub enum MultiSplitterErrors {
     AccountNotRegistered,
     #[msg("Transfer fee extension is not supported")]
     TransferFeeNotSupported,
+    #[msg("Unsupported Token-2022 mint extension")]
+    UnsupportedMintExtension,
 }

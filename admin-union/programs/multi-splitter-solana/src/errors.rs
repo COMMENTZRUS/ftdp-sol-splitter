@@ -14,7 +14,7 @@ pub enum MultiSplitterErrors {
     Unauthorized,
     #[msg("No shares to distribute")]
     NoSharesToDistribute,
-    #[msg("Invalid splitter ID (must be 1..=48 bytes)")]
+    #[msg("Invalid splitter ID (must be 1..=32 bytes)")]
     InvalidSplitterId,
     #[msg("Invalid token account program owner")]
     InvalidAccountOwner,

@@ -12,6 +12,35 @@ use crate::errors::MultiSplitterErrors;
 use crate::state::splitter_info::*;
 use crate::state::token_stats::*;
 
+/// Rejects Token-2022 mint extensions that break fixed-supply, hook-enforced, or exact-balance
+/// revenue-splitting invariants (M-8, M7).
+pub fn reject_unsupported_mint_extensions(ext_types: &[ExtensionType]) -> Result<()> {
+    // Reject ConfidentialTransferMint (bypasses TransferHook) and TransferFeeConfig (breaks balance accounting, M-8)
+    require!(
+        !ext_types.contains(&ExtensionType::ConfidentialTransferMint),
+        MultiSplitterErrors::InvalidMintSupply
+    );
+    require!(
+        !ext_types.contains(&ExtensionType::TransferFeeConfig),
+        MultiSplitterErrors::TransferFeeNotSupported
+    );
+    // Reject PermanentDelegate (can burn another holder's shares and trap unclaimed revenue, M7),
+    // ScaledUiAmount, and InterestBearingConfig (misleading/mutating UI balances vs raw shares).
+    require!(
+        !ext_types.contains(&ExtensionType::PermanentDelegate),
+        MultiSplitterErrors::UnsupportedMintExtension
+    );
+    require!(
+        !ext_types.contains(&ExtensionType::ScaledUiAmount),
+        MultiSplitterErrors::UnsupportedMintExtension
+    );
+    require!(
+        !ext_types.contains(&ExtensionType::InterestBearingConfig),
+        MultiSplitterErrors::UnsupportedMintExtension
+    );
+    Ok(())
+}
+
 /// Verifies that `mint_info` is a Token-2022 mint pointing its TransferHook extension at `program_id`
 /// and that `signer` matches the mint's TransferHook authority (preventing permissionless setup squatting).
 pub fn verify_transfer_hook_authority(
@@ -26,16 +55,8 @@ pub fn verify_transfer_hook_authority(
     );
     let mint_data = mint_info.try_borrow_data()?;
     let mint_state = StateWithExtensions::<Token2022Mint>::unpack(&mint_data)?;
-    // Reject ConfidentialTransferMint (bypasses TransferHook) and TransferFeeConfig (breaks balance accounting, M-8)
     let ext_types = mint_state.get_extension_types()?;
-    require!(
-        !ext_types.contains(&ExtensionType::ConfidentialTransferMint),
-        MultiSplitterErrors::InvalidMintSupply
-    );
-    require!(
-        !ext_types.contains(&ExtensionType::TransferFeeConfig),
-        MultiSplitterErrors::TransferFeeNotSupported
-    );
+    reject_unsupported_mint_extensions(&ext_types)?;
     let hook_ext = mint_state
         .get_extension::<TransferHook>()
         .map_err(|_| error!(MultiSplitterErrors::InvalidAccountOwner))?;
@@ -53,8 +74,9 @@ pub fn verify_transfer_hook_authority(
 }
 
 /// Verifies that the Token-2022 mint's TransferHook extension points at `program_id`,
-/// rejects confidential transfers and transfer fees, and enforces that `TransferHook.authority`
-/// has been permanently revoked to `None` before payouts are unlocked (M-8).
+/// rejects confidential transfers, transfer fees, permanent delegate, scaled UI amount,
+/// and interest-bearing extensions, and enforces that `TransferHook.authority`
+/// has been permanently revoked to `None` before payouts are unlocked (M-8, M7).
 pub fn verify_transfer_hook_locked(
     mint_info: &AccountInfo,
     program_id: &Pubkey,
@@ -67,14 +89,7 @@ pub fn verify_transfer_hook_locked(
     let mint_data = mint_info.try_borrow_data()?;
     let mint_state = StateWithExtensions::<Token2022Mint>::unpack(&mint_data)?;
     let ext_types = mint_state.get_extension_types()?;
-    require!(
-        !ext_types.contains(&ExtensionType::ConfidentialTransferMint),
-        MultiSplitterErrors::InvalidMintSupply
-    );
-    require!(
-        !ext_types.contains(&ExtensionType::TransferFeeConfig),
-        MultiSplitterErrors::TransferFeeNotSupported
-    );
+    reject_unsupported_mint_extensions(&ext_types)?;
     let hook_ext = mint_state
         .get_extension::<TransferHook>()
         .map_err(|_| error!(MultiSplitterErrors::InvalidAccountOwner))?;
@@ -95,6 +110,22 @@ mod tests {
         assert!(authority.is_some());
         let revoked: Option<Pubkey> = None;
         assert!(revoked.is_none());
+    }
+
+    #[test]
+    fn rejects_unsafe_token_2022_mint_extensions() {
+        assert!(reject_unsupported_mint_extensions(&[]).is_ok());
+        assert!(reject_unsupported_mint_extensions(&[ExtensionType::TransferHook]).is_ok());
+        assert!(reject_unsupported_mint_extensions(&[ExtensionType::ConfidentialTransferMint]).is_err());
+        assert!(reject_unsupported_mint_extensions(&[ExtensionType::TransferFeeConfig]).is_err());
+        assert!(reject_unsupported_mint_extensions(&[ExtensionType::PermanentDelegate]).is_err());
+        assert!(reject_unsupported_mint_extensions(&[ExtensionType::ScaledUiAmount]).is_err());
+        assert!(reject_unsupported_mint_extensions(&[ExtensionType::InterestBearingConfig]).is_err());
+        assert!(reject_unsupported_mint_extensions(&[
+            ExtensionType::TransferHook,
+            ExtensionType::PermanentDelegate,
+        ])
+        .is_err());
     }
 }
 

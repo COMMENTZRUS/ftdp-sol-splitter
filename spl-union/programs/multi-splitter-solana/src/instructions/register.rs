@@ -39,6 +39,24 @@ pub fn compute_initial_registration_rps(
     }
 }
 
+/// Returns `true` when `register()` must verify `TransferHook.authority == None` (H4).
+///
+/// Genesis registrations before any claim advances `last_recorded_rps` (or any zero-balance
+/// registration) work without requiring the share mint in `remaining_accounts`. Once a holder
+/// has non-zero shares **and** `last_recorded_rps` has advanced above zero, `register()` fails
+/// closed unless `remaining_accounts[0]` is `splitter_info.mint` with `TransferHook` permanently locked.
+///
+/// Operational warning: depositors must NEVER fund a splitter until `initialize`,
+/// `initialize_extra_account_meta_list`, and `set_transfer_hook_authority(None)` have completed,
+/// because on-chain state (Mainnet Borsh layout preserved) cannot retroactively prove lock order
+/// once `TransferHook.authority` is later revoked.
+pub fn requires_locked_hook_for_registration(
+    current_balance: u64,
+    last_recorded_rps: &[u128],
+) -> bool {
+    current_balance > 0 && last_recorded_rps.iter().any(|&rps| rps > 0)
+}
+
 pub fn register(ctx: Context<Register>, token_account: Pubkey) -> Result<()> {
     // Verify share_token_account matches instruction arg, is owned by Token-2022, and holds splitter's mint
     require_keys_eq!(
@@ -65,6 +83,24 @@ pub fn register(ctx: Context<Register>, token_account: Pubkey) -> Result<()> {
     // Initialize Vecs if newly created (init_if_needed leaves them empty; subsequent calls are no-ops)
     if bal.accrual.is_empty() {
         let stats = &ctx.accounts.token_stats;
+        // H4: Guard against pre-lock TransferHook.authority poisoning on late positive-balance registrations.
+        // Preserves Register's 6-account Mainnet layout by reading `splitter_info.mint` from remaining_accounts[0].
+        if requires_locked_hook_for_registration(current_balance, &stats.last_recorded_rps) {
+            require!(
+                !ctx.remaining_accounts.is_empty(),
+                MultiSplitterErrors::Unauthorized
+            );
+            let mint_info = &ctx.remaining_accounts[0];
+            require_keys_eq!(
+                mint_info.key(),
+                ctx.accounts.splitter_info.mint,
+                MultiSplitterErrors::MintMismatch
+            );
+            crate::instructions::initialize::verify_transfer_hook_locked(
+                mint_info,
+                ctx.program_id,
+            )?;
+        }
         let n = ctx.accounts.splitter_info.split_mints.len();
 
         bal.accrual = vec![0u64; n];
@@ -168,5 +204,21 @@ mod tests {
         );
         // Even if RPS is checked at 200_000 * RPS_PRECISION, Carol starts synced to it
         assert_eq!(stats.last_recorded_rps[0], 200_000u128 * RPS_PRECISION);
+    }
+
+    #[test]
+    fn requires_locked_hook_only_for_positive_balance_after_nonzero_rps() {
+        // Zero-balance newcomers never require lock check during registration
+        assert!(!requires_locked_hook_for_registration(0, &[]));
+        assert!(!requires_locked_hook_for_registration(0, &[0, 0]));
+        assert!(!requires_locked_hook_for_registration(0, &[1, 0]));
+
+        // Genesis registrations before any claim advances RPS stay unlocked-compatible
+        assert!(!requires_locked_hook_for_registration(100, &[]));
+        assert!(!requires_locked_hook_for_registration(100, &[0, 0]));
+
+        // Late positive-balance registrations once any RPS > 0 MUST verify TransferHook lock (H4)
+        assert!(requires_locked_hook_for_registration(1, &[1]));
+        assert!(requires_locked_hook_for_registration(40, &[0, 123]));
     }
 }

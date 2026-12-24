@@ -219,6 +219,22 @@ async function main() {
     [payer],
     "initialize_extra_account_meta_list"
   );
+  // M-8 & H4: permanently revoke TransferHook authority BEFORE any deposits or late registrations
+  await sendTx(
+    connection,
+    [
+      createSetAuthorityInstruction(
+        mintKp.publicKey,
+        payer.publicKey,
+        AuthorityType.TransferHook,
+        null,
+        [],
+        TOKEN_2022_PROGRAM_ID
+      ),
+    ],
+    [payer],
+    "revoke TransferHook authority (null) before deposits"
+  );
 
   const registerIx = (ata) =>
     new TransactionInstruction({
@@ -230,6 +246,8 @@ async function main() {
         { pubkey: ata, isSigner: false, isWritable: false },
         { pubkey: balPda(ata), isSigner: false, isWritable: true },
         { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+        // H4: pass share mint as remaining_accounts[0] so late positive-balance register verifies locked hook
+        { pubkey: mintKp.publicKey, isSigner: false, isWritable: false },
       ],
       data: Buffer.concat([anchorDisc("register"), ata.toBuffer()]),
     });

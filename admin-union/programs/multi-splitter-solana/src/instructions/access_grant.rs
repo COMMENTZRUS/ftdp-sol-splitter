@@ -43,6 +43,13 @@ pub fn is_access_grant_active(
     Ok((grant.scope_mask & required_scope_mask) == required_scope_mask)
 }
 
+/// Records or renews a Solana-native `AccessGrant` companion PDA for `buyer`.
+///
+/// # Settlement Note
+/// `paid_usdc_base_units` is an **owner-attested off-chain USDC settlement** amount supplied by
+/// `splitter_info.owner`. This instruction does **not** transfer SPL USDC on-chain or verify
+/// splitter vault inflow; consumers requiring trustless on-chain payment proof must verify the
+/// corresponding USDC transfer transaction independently.
 pub fn grant_access(
     ctx: Context<GrantAccess>,
     buyer: Pubkey,
@@ -139,6 +146,7 @@ pub struct AccessGranted {
     pub buyer: Pubkey,
     pub scope_mask: u64,
     pub expires_at: i64,
+    /// Owner-attested off-chain USDC settlement amount in 6-decimal base units (not verified by on-chain transfer CPI).
     pub paid_usdc_base_units: u64,
     pub nonce: u64,
 }

@@ -3,11 +3,20 @@ use crate::errors::MultiSplitterErrors;
 use crate::state::splitter_info::*;
 use crate::state::token_stats::*;
 
-pub fn initialize(ctx: Context<InitSplitter>, splitter_id: String, payout_mint: Pubkey) -> Result<()> {
+/// Maximum byte length allowed for `splitter_id`, matching Solana's per-seed PDA limit (`MAX_SEED_LEN = 32`).
+pub const MAX_SPLITTER_ID_LEN: usize = 32;
+
+/// Validates `splitter_id` byte length fits inside a single Solana PDA seed (`1..=32` bytes).
+pub fn validate_splitter_id(splitter_id: &str) -> Result<()> {
     require!(
-        !splitter_id.is_empty() && splitter_id.len() <= 48,
+        !splitter_id.is_empty() && splitter_id.len() <= MAX_SPLITTER_ID_LEN,
         MultiSplitterErrors::InvalidSplitterId
     );
+    Ok(())
+}
+
+pub fn initialize(ctx: Context<InitSplitter>, splitter_id: String, payout_mint: Pubkey) -> Result<()> {
+    validate_splitter_id(&splitter_id)?;
     msg!("Initializing FTDP Admin Union: {:?}, payout_mint: {:?}", splitter_id, payout_mint);
     ctx.accounts.splitter_info.owner = ctx.accounts.signer.key();
     ctx.accounts.splitter_info.creator = ctx.accounts.signer.key();
@@ -50,4 +59,21 @@ pub struct InitSplitter<'info> {
   )]
     pub sol_token_stats: Account<'info, TokenStats>,
     pub system_program: Program<'info, System>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn splitter_id_length_boundary_matches_solana_seed_limit() {
+        assert!(validate_splitter_id("").is_err());
+        assert!(validate_splitter_id("a").is_ok());
+        assert!(validate_splitter_id(&"a".repeat(32)).is_ok());
+        assert!(validate_splitter_id(&"a".repeat(33)).is_err());
+        assert!(validate_splitter_id(&"a".repeat(48)).is_err());
+        // Multi-byte UTF-8: 16 * 2 bytes = 32 bytes ok; 17 * 2 bytes = 34 bytes rejected
+        assert!(validate_splitter_id(&"é".repeat(16)).is_ok());
+        assert!(validate_splitter_id(&"é".repeat(17)).is_err());
+    }
 }

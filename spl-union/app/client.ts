@@ -49,6 +49,11 @@ class MultiSplitterClient {
         }
     }
 
+    /** Remaining account required by `register()` when `current_balance > 0 && last_recorded_rps > 0` (H4). */
+    public remainingAccountsRegisterMint(): anchor.web3.AccountMeta[] {
+        return [{ pubkey: this.mint, isSigner: false, isWritable: false }]
+    }
+
     public accountsWithdraw(user: anchor.web3.PublicKey, userTokenAccount: anchor.web3.PublicKey, signer: anchor.web3.PublicKey = user) {
         return {
             signer,
