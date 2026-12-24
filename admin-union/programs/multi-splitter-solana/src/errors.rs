@@ -34,4 +34,12 @@ pub enum MultiSplitterErrors {
     MathUnderflow,
     #[msg("Invalid beneficiary companion PDA")]
     InvalidBeneficiaryAccount,
+    #[msg("Invalid buyer pubkey")]
+    InvalidBuyer,
+    #[msg("Invalid access scope bitmask")]
+    InvalidAccessScope,
+    #[msg("Access grant expiry must be in the future")]
+    InvalidGrantExpiry,
+    #[msg("Invalid access grant companion PDA")]
+    InvalidAccessGrantAccount,
 }

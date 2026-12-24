@@ -71,4 +71,18 @@ pub mod multi_splitter_solana {
     ) -> Result<()> {
         instructions::sweep_unallocated(ctx, amount)
     }
+
+    pub fn grant_access(
+        ctx: Context<GrantAccess>,
+        buyer: Pubkey,
+        scope_mask: u64,
+        expires_at: i64,
+        paid_usdc_base_units: u64,
+    ) -> Result<()> {
+        instructions::grant_access(ctx, buyer, scope_mask, expires_at, paid_usdc_base_units)
+    }
+
+    pub fn revoke_access(ctx: Context<RevokeAccess>, buyer: Pubkey) -> Result<()> {
+        instructions::revoke_access(ctx, buyer)
+    }
 }
