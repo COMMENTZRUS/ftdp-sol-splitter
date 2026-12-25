@@ -73,6 +73,7 @@ jobs:
             }
             export class BN {
               constructor(v: any, base?: any);
+              static isBN(v: unknown): v is BN;
               [key: string]: any;
             }
             export class Program<T = any> {
