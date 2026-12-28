@@ -52,6 +52,42 @@ jobs:
       - name: Run Rust unit tests (cargo test --lib)
         working-directory: ${{ matrix.dir }}
         run: cargo test --lib
+      - name: Install Pinned Agave / Solana CLI & sBPFv3 Platform Tools
+        env:
+          AGAVE_VERSION: v2.1.21
+          AGAVE_INSTALLER_SHA256: 67b3527884e617fe5dfb20d8fd2eb2269d236e84ab2ba2c563dc13b9bc2c2134
+        run: |
+          INSTALLER=$(mktemp)
+          trap 'rm -f "$INSTALLER"' EXIT
+          curl -sSfL "https://release.anza.xyz/${AGAVE_VERSION}/install" -o "$INSTALLER"
+          printf '%s  %s\n' "$AGAVE_INSTALLER_SHA256" "$INSTALLER" | sha256sum -c -
+          sh "$INSTALLER"
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/share/solana/install/active_release/bin:$PATH"
+          solana --version
+          cargo build-sbf --tools-version v1.58 --install-only
+      - name: Verify sBPFv3 program build (cargo build-sbf)
+        working-directory: ${{ matrix.dir }}
+        run: |
+          export PATH="$HOME/.local/share/solana/install/active_release/bin:$PATH"
+          mkdir -p target/deploy
+          cargo build-sbf --tools-version v1.58 --arch v3 \
+            --manifest-path programs/multi-splitter-solana/Cargo.toml \
+            --sbf-out-dir target/deploy
+          ls -lh target/deploy/multi_splitter_solana.so
+      - name: Verify Anchor CLI build (spl-union, pinned Anchor v0.32.1)
+        if: matrix.name == 'spl-union'
+        working-directory: ${{ matrix.dir }}
+        env:
+          ANCHOR_SHA256: 5f25b850ce80278507a98947833fcd48423391f6d145046ffb0c5fd130dec436
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL "https://github.com/otter-sec/anchor/releases/download/v0.32.1/anchor-0.32.1-x86_64-unknown-linux-gnu" -o "$HOME/.local/bin/anchor"
+          printf '%s  %s\n' "$ANCHOR_SHA256" "$HOME/.local/bin/anchor" | sha256sum -c -
+          chmod +x "$HOME/.local/bin/anchor"
+          export PATH="$HOME/.local/bin:$HOME/.local/share/solana/install/active_release/bin:$PATH"
+          anchor --version
+          anchor build --no-idl -- --tools-version v1.58 --arch v3
       - uses: actions/setup-node@v4
         if: matrix.name == 'admin-union'
         with:
