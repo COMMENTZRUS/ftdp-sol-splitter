@@ -65,7 +65,7 @@ jobs:
           echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
           export PATH="$HOME/.local/share/solana/install/active_release/bin:$PATH"
           solana --version
-          cargo build-sbf --tools-version v1.58 --install-only
+          cargo build-sbf --version
       - name: Verify sBPFv3 program build (cargo build-sbf)
         working-directory: ${{ matrix.dir }}
         run: |
