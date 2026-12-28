@@ -10,7 +10,17 @@ use super::save_accrual;
 use super::save_rps;
 
 
-pub fn add_user(ctx: Context<AddUser>, _user: Pubkey, shares: u64) -> Result<()> {
+/// Validates that a newly added user is neither zero nor the splitter PDA itself.
+pub fn validate_new_user(splitter_key: Pubkey, user: Pubkey) -> Result<()> {
+    require!(
+        user != Pubkey::default() && user != splitter_key,
+        MultiSplitterErrors::InvalidUser
+    );
+    Ok(())
+}
+
+pub fn add_user(ctx: Context<AddUser>, user: Pubkey, shares: u64) -> Result<()> {
+    validate_new_user(ctx.accounts.splitter_info.key(), user)?;
     require!(shares > 0, MultiSplitterErrors::InvalidShares);
     let current_balance = read_payout_balance(&ctx.accounts.splitter_info, ctx.remaining_accounts)?;
     ctx.accounts.sol_balance_info.accrual = 0;
@@ -33,7 +43,11 @@ pub struct AddUser<'info> {
     #[account(mut)]
     pub signer: Signer<'info>,
     // onlyOwner
-    #[account(mut, constraint = splitter_info.owner == signer.key() @ MultiSplitterErrors::Unauthorized)]
+    #[account(
+        mut,
+        constraint = splitter_info.owner == signer.key() @ MultiSplitterErrors::Unauthorized,
+        constraint = user != Pubkey::default() && user != splitter_info.key() @ MultiSplitterErrors::InvalidUser
+    )]
     pub splitter_info: Account<'info, SplitterInfo>,
     //create SOL token splitter record
     #[account(
@@ -59,4 +73,18 @@ pub struct AddUser<'info> {
     )]
     pub sol_token_stats: Account<'info, TokenStats>,
     pub system_program: Program<'info, System>
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_zero_and_self_splitter_user() {
+        let splitter = Pubkey::new_unique();
+        let valid_user = Pubkey::new_unique();
+        assert!(validate_new_user(splitter, Pubkey::default()).is_err());
+        assert!(validate_new_user(splitter, splitter).is_err());
+        assert!(validate_new_user(splitter, valid_user).is_ok());
+    }
 }

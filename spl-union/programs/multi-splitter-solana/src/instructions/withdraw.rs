@@ -126,6 +126,13 @@ pub fn withdraw<'info>(ctx: Context<'_, '_, 'info, 'info, Withdraw<'info>>, toke
                 from_pubkey.lamports().saturating_sub(to_withdraw) >= splitter_info.initial_lamports,
                 MultiSplitterErrors::InsufficientBalance
             );
+            // CEI: update accounting state before lamport transfer.
+            ctx.accounts.balance_info.withdrawn[i] = ctx.accounts.balance_info.withdrawn[i]
+                .checked_add(to_withdraw)
+                .ok_or(MultiSplitterErrors::MathOverflow)?;
+            ctx.accounts.token_stats.total_withdrawn[i] = ctx.accounts.token_stats.total_withdrawn[i]
+                .checked_add(to_withdraw)
+                .ok_or(MultiSplitterErrors::MathOverflow)?;
             **from_pubkey.try_borrow_mut_lamports()? -= to_withdraw;
             **to_pubkey.try_borrow_mut_lamports()? += to_withdraw;
         } else {
@@ -144,6 +151,14 @@ pub fn withdraw<'info>(ctx: Context<'_, '_, 'info, 'info, Withdraw<'info>>, toke
             );
             read_verified_token_account(&user_ata, &split_mint, &ctx.accounts.user.key())?;
 
+            // CEI: update accounting state before SPL Token CPI transfer.
+            ctx.accounts.balance_info.withdrawn[i] = ctx.accounts.balance_info.withdrawn[i]
+                .checked_add(to_withdraw)
+                .ok_or(MultiSplitterErrors::MathOverflow)?;
+            ctx.accounts.token_stats.total_withdrawn[i] = ctx.accounts.token_stats.total_withdrawn[i]
+                .checked_add(to_withdraw)
+                .ok_or(MultiSplitterErrors::MathOverflow)?;
+
             let mint_key = splitter_info.mint;
             let bump = ctx.bumps.splitter_info;
             let signer_seeds: &[&[u8]] = &[b"splitter", mint_key.as_ref(), &[bump]];
@@ -161,13 +176,6 @@ pub fn withdraw<'info>(ctx: Context<'_, '_, 'info, 'info, Withdraw<'info>>, toke
                 to_withdraw,
             )?;
         }
-
-        ctx.accounts.balance_info.withdrawn[i] = ctx.accounts.balance_info.withdrawn[i]
-            .checked_add(to_withdraw)
-            .ok_or(MultiSplitterErrors::MathOverflow)?;
-        ctx.accounts.token_stats.total_withdrawn[i] = ctx.accounts.token_stats.total_withdrawn[i]
-            .checked_add(to_withdraw)
-            .ok_or(MultiSplitterErrors::MathOverflow)?;
     }
 
     Ok(())

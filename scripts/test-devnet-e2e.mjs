@@ -124,6 +124,7 @@ async function main() {
           { pubkey: splitterInfo, isSigner: false, isWritable: true },
           { pubkey: solTokenStats, isSigner: false, isWritable: true },
           { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+          { pubkey: usdcMintKp.publicKey, isSigner: false, isWritable: false },
         ],
         data: Buffer.concat([anchorDisc("initialize"), encodeString(splitterId), usdcMintKp.publicKey.toBuffer()]),
       }),

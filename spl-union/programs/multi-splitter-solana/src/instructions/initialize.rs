@@ -127,6 +127,70 @@ mod tests {
         ])
         .is_err());
     }
+
+    #[test]
+    fn enforces_split_mints_bounds_and_uniqueness() {
+        assert!(validate_split_mints(&[]).is_err());
+        assert!(validate_split_mints(&[Pubkey::default()]).is_ok());
+
+        let max_valid: Vec<Pubkey> = (0..MAX_SPLIT_MINTS).map(|_| Pubkey::new_unique()).collect();
+        assert!(validate_split_mints(&max_valid).is_ok());
+
+        let mut too_many = max_valid.clone();
+        too_many.push(Pubkey::new_unique());
+        assert!(validate_split_mints(&too_many).is_err());
+
+        let dup = Pubkey::new_unique();
+        assert!(validate_split_mints(&[dup, dup]).is_err());
+    }
+}
+
+/// Maximum number of split payout mints allowed per splitter to bound `transfer_hook` compute and account lists.
+pub const MAX_SPLIT_MINTS: usize = 16;
+
+/// Validates `split_mints` is non-empty, bounded by `MAX_SPLIT_MINTS`, and contains no duplicates.
+pub fn validate_split_mints(split_mints: &[Pubkey]) -> Result<()> {
+    let n = split_mints.len();
+    require!(
+        n > 0 && n <= MAX_SPLIT_MINTS,
+        MultiSplitterErrors::InvalidSplitMints
+    );
+    for i in 0..n {
+        for j in (i + 1)..n {
+            require!(
+                split_mints[i] != split_mints[j],
+                MultiSplitterErrors::InvalidSplitMints
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Validates every non-SOL payout mint in `split_mints` is passed in `remaining_accounts`,
+/// owned by classic SPL Token (`anchor_spl::token::ID`), and deserializes as a valid Mint
+/// so Token-2022 payout mints cannot lock funds.
+pub fn validate_spl_payout_mints(
+    split_mints: &[Pubkey],
+    remaining_accounts: &[AccountInfo],
+) -> Result<()> {
+    for mint_key in split_mints {
+        if *mint_key == Pubkey::default() {
+            continue;
+        }
+        let mint_info = remaining_accounts
+            .iter()
+            .find(|acct| acct.key() == *mint_key)
+            .ok_or(error!(MultiSplitterErrors::InvalidAccountOwner))?;
+        require_keys_eq!(
+            *mint_info.owner,
+            anchor_spl::token::ID,
+            MultiSplitterErrors::InvalidAccountOwner
+        );
+        let data = mint_info.try_borrow_data()?;
+        anchor_spl::token::Mint::try_deserialize(&mut &data[..])
+            .map_err(|_| error!(MultiSplitterErrors::MintMismatch))?;
+    }
+    Ok(())
 }
 
 pub fn initialize(ctx: Context<InitSplitter>, split_mints: Vec<Pubkey>) -> Result<()> {
@@ -137,14 +201,10 @@ pub fn initialize(ctx: Context<InitSplitter>, split_mints: Vec<Pubkey>) -> Resul
         ctx.program_id,
     )?;
 
-    // FTDP-H4: reject empty or duplicate split_mints
+    // FTDP-H4 / P2: reject empty, oversized (> MAX_SPLIT_MINTS), or duplicate split_mints
     let n = split_mints.len();
-    require!(n > 0, MultiSplitterErrors::InvalidSplitMints);
-    for i in 0..n {
-        for j in (i + 1)..n {
-            require!(split_mints[i] != split_mints[j], MultiSplitterErrors::InvalidSplitMints);
-        }
-    }
+    validate_split_mints(&split_mints)?;
+    validate_spl_payout_mints(&split_mints, ctx.remaining_accounts)?;
 
     // FTDP-H4: enforce non-zero fixed supply (revoked mint_authority) so total_shares cannot go stale
     require!(ctx.accounts.mint.supply > 0, MultiSplitterErrors::InvalidMintSupply);
@@ -167,6 +227,9 @@ pub struct InitSplitter<'info> {
     #[account(mut)]
     pub signer: Signer<'info>,
 
+    #[account(
+        constraint = !split_mints.is_empty() && split_mints.len() <= MAX_SPLIT_MINTS @ MultiSplitterErrors::InvalidSplitMints
+    )]
     pub mint: InterfaceAccount<'info, Mint>,
 
     #[account(

@@ -273,6 +273,9 @@ describe("multi-splitter with transfer hook (multi-token)", () => {
     await program.methods
       .initialize([PublicKey.default, mockSplMintKeypair.publicKey])
       .accounts(viewer.accountsInitialize())
+      .remainingAccounts([
+        { pubkey: mockSplMintKeypair.publicKey, isSigner: false, isWritable: false },
+      ])
       .signers([payer])
       .rpc();
 

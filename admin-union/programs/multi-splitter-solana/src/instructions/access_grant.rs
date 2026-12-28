@@ -58,8 +58,6 @@ pub fn grant_access(
     paid_usdc_base_units: u64,
 ) -> Result<()> {
     let splitter = &ctx.accounts.splitter_info;
-    require_keys_eq!(splitter.owner, ctx.accounts.signer.key(), MultiSplitterErrors::Unauthorized);
-
     let splitter_key = splitter.key();
     let now_ts = Clock::get()?.unix_timestamp;
     validate_grant_params(splitter_key, buyer, scope_mask, expires_at, now_ts)?;
@@ -115,6 +113,7 @@ pub fn revoke_access(ctx: Context<RevokeAccess>, buyer: Pubkey) -> Result<()> {
 pub struct GrantAccess<'info> {
     #[account(mut)]
     pub signer: Signer<'info>,
+    #[account(constraint = splitter_info.owner == signer.key() @ MultiSplitterErrors::Unauthorized)]
     pub splitter_info: Account<'info, SplitterInfo>,
     #[account(
         init_if_needed,

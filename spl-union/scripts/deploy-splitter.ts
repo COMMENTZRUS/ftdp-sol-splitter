@@ -153,9 +153,15 @@ describe("deploy splitter", () => {
     // 2. Initialize splitter with split_mints
     const viewer = new MultiSplitterClient(program, mintKeypair.publicKey, payer.publicKey);
 
+    const splitMintAccounts = SPLIT_MINTS.filter((m) => !m.equals(PublicKey.default)).map((pubkey) => ({
+      pubkey,
+      isSigner: false,
+      isWritable: false,
+    }));
     const sig2 = await program.methods
       .initialize(SPLIT_MINTS)
       .accounts(viewer.accountsInitialize())
+      .remainingAccounts(splitMintAccounts)
       .signers([payer])
       .rpc();
     console.log("Splitter initialized. Tx:", sig2);

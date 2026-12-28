@@ -20,7 +20,7 @@ pub enum MultiSplitterErrors {
     MathOverflow,
     #[msg("Unauthorized")]
     Unauthorized,
-    #[msg("Invalid or duplicate split mints")]
+    #[msg("Invalid, oversized, or duplicate split mints")]
     InvalidSplitMints,
     #[msg("Share mint must have non-zero fixed supply with revoked mint authority")]
     InvalidMintSupply,

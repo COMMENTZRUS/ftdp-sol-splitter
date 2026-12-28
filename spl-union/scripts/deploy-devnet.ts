@@ -112,9 +112,15 @@ async function main() {
   const viewer = new MultiSplitterClient(program, mintKeypair.publicKey, payer.publicKey);
   console.log("\nSplitter PDA:", viewer.splitterInfoPda.toString());
 
+  const splitMintAccounts = SPLIT_MINTS.filter((m) => !m.equals(PublicKey.default)).map((pubkey) => ({
+    pubkey,
+    isSigner: false,
+    isWritable: false,
+  }));
   const sig2 = await program.methods
     .initialize(SPLIT_MINTS)
     .accounts(viewer.accountsInitialize())
+    .remainingAccounts(splitMintAccounts)
     .rpc();
   console.log("Splitter initialized:", sig2);
 

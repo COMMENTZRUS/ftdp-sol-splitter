@@ -15,8 +15,31 @@ pub fn validate_splitter_id(splitter_id: &str) -> Result<()> {
     Ok(())
 }
 
+/// Validates that a non-default payout mint is passed in `remaining_accounts`,
+/// owned by classic SPL Token (`anchor_spl::token::ID`), and deserializes as a valid Mint
+/// so Token-2022 payout mints cannot lock funds.
+pub fn validate_payout_mint(payout_mint: Pubkey, remaining_accounts: &[AccountInfo]) -> Result<()> {
+    if payout_mint == Pubkey::default() {
+        return Ok(());
+    }
+    let mint_info = remaining_accounts
+        .iter()
+        .find(|acct| acct.key() == payout_mint)
+        .ok_or(error!(MultiSplitterErrors::InvalidAccountOwner))?;
+    require_keys_eq!(
+        *mint_info.owner,
+        anchor_spl::token::ID,
+        MultiSplitterErrors::InvalidAccountOwner
+    );
+    let data = mint_info.try_borrow_data()?;
+    anchor_spl::token::Mint::try_deserialize(&mut &data[..])
+        .map_err(|_| error!(MultiSplitterErrors::MintMismatch))?;
+    Ok(())
+}
+
 pub fn initialize(ctx: Context<InitSplitter>, splitter_id: String, payout_mint: Pubkey) -> Result<()> {
     validate_splitter_id(&splitter_id)?;
+    validate_payout_mint(payout_mint, ctx.remaining_accounts)?;
     msg!("Initializing FTDP Admin Union: {:?}, payout_mint: {:?}", splitter_id, payout_mint);
     ctx.accounts.splitter_info.owner = ctx.accounts.signer.key();
     ctx.accounts.splitter_info.creator = ctx.accounts.signer.key();

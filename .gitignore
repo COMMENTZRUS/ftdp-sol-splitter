@@ -4,3 +4,5 @@ node_modules/
 test-ledger/
 .env
 *.log
+*-keypair.json
+id.json

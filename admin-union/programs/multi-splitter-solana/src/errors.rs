@@ -42,4 +42,6 @@ pub enum MultiSplitterErrors {
     InvalidGrantExpiry,
     #[msg("Invalid access grant companion PDA")]
     InvalidAccessGrantAccount,
+    #[msg("Invalid user pubkey")]
+    InvalidUser,
 }
