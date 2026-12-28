@@ -71,7 +71,7 @@ jobs:
         run: |
           export PATH="$HOME/.local/share/solana/install/active_release/bin:$PATH"
           mkdir -p target/deploy
-          cargo build-sbf --tools-version v1.58 \
+          cargo build-sbf \
             --manifest-path programs/multi-splitter-solana/Cargo.toml \
             --sbf-out-dir target/deploy
           ls -lh target/deploy/multi_splitter_solana.so
@@ -87,7 +87,7 @@ jobs:
           chmod +x "$HOME/.local/bin/anchor"
           export PATH="$HOME/.local/bin:$HOME/.local/share/solana/install/active_release/bin:$PATH"
           anchor --version
-          anchor build --no-idl -- --tools-version v1.58
+          anchor build --no-idl
       - uses: actions/setup-node@v4
         if: matrix.name == 'admin-union'
         with:
