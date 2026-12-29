@@ -35,6 +35,15 @@ pub fn validate_beneficiary(splitter_key: Pubkey, new_beneficiary: Pubkey) -> Re
 pub fn set_beneficiary(ctx: Context<SetBeneficiary>, new_beneficiary: Pubkey) -> Result<()> {
     let splitter_key = ctx.accounts.splitter_info.key();
     validate_beneficiary(splitter_key, new_beneficiary)?;
+    // Defense-in-depth (preserves 5-account Mainnet layout): if caller passes the target account
+    // in remaining_accounts, reject executable program accounts immediately on configuration.
+    if let Some(target_info) = ctx
+        .remaining_accounts
+        .iter()
+        .find(|acct| acct.key() == new_beneficiary)
+    {
+        require!(!target_info.executable, MultiSplitterErrors::InvalidBeneficiary);
+    }
     let user_key = ctx.accounts.signer.key();
     let rec = &mut ctx.accounts.user_beneficiary;
     rec.splitter = splitter_key;

@@ -10,7 +10,10 @@ pub fn apply_propose_admin(
     pending: &mut PendingAdmin,
     new_admin: Pubkey,
 ) -> Result<()> {
-    require!(new_admin != Pubkey::default(), MultiSplitterErrors::InvalidOwner);
+    require!(
+        new_admin != Pubkey::default() && new_admin != splitter_key,
+        MultiSplitterErrors::InvalidOwner
+    );
     pending.splitter = splitter_key;
     pending.proposed_by = current_admin;
     pending.pending_admin = new_admin;
@@ -182,8 +185,9 @@ mod tests {
         };
         let mut pending = PendingAdmin::default();
 
-        // Zero pubkey rejected
+        // Zero and self-splitter pubkeys rejected
         assert!(apply_propose_admin(splitter_key, owner, &mut pending, Pubkey::default()).is_err());
+        assert!(apply_propose_admin(splitter_key, owner, &mut pending, splitter_key).is_err());
 
         // Propose candidate
         apply_propose_admin(splitter_key, owner, &mut pending, candidate).unwrap();

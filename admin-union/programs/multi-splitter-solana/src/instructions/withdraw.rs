@@ -90,7 +90,7 @@ pub fn withdraw<'info>(ctx: Context<'_, '_, 'info, 'info, Withdraw<'info>>, amou
                 ctx.accounts.user.to_account_info()
             };
             require!(
-                to_pubkey.key() != splitter_key,
+                to_pubkey.key() != splitter_key && !to_pubkey.executable,
                 MultiSplitterErrors::InvalidBeneficiary
             );
             require!(

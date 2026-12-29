@@ -206,9 +206,10 @@ pub fn initialize(ctx: Context<InitSplitter>, split_mints: Vec<Pubkey>) -> Resul
     validate_split_mints(&split_mints)?;
     validate_spl_payout_mints(&split_mints, ctx.remaining_accounts)?;
 
-    // FTDP-H4: enforce non-zero fixed supply (revoked mint_authority) so total_shares cannot go stale
+    // FTDP-H4: enforce non-zero fixed supply (revoked mint_authority & freeze_authority) so shares cannot inflate or freeze
     require!(ctx.accounts.mint.supply > 0, MultiSplitterErrors::InvalidMintSupply);
     require!(ctx.accounts.mint.mint_authority.is_none(), MultiSplitterErrors::InvalidMintSupply);
+    require!(ctx.accounts.mint.freeze_authority.is_none(), MultiSplitterErrors::InvalidMintSupply);
 
     ctx.accounts.splitter_info.mint = ctx.accounts.mint.key();
     ctx.accounts.splitter_info.initial_lamports = ctx.accounts.splitter_info.get_lamports();

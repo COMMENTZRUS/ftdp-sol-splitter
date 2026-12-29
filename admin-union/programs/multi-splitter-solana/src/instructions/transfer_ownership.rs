@@ -12,7 +12,10 @@ pub fn transfer_ownership(
     ctx: Context<TransferOwnership>,
     new_owner: Pubkey,
 ) -> Result<()> {
-    require!(new_owner != Pubkey::default(), MultiSplitterErrors::InvalidOwner);
+    require!(
+        new_owner != Pubkey::default() && new_owner != ctx.accounts.splitter_info.key(),
+        MultiSplitterErrors::InvalidOwner
+    );
     // Clear any initialized PendingAdmin PDA so an A -> B -> A round-trip cannot resurrect stale proposal C.
     if !ctx.accounts.pending_admin.data_is_empty()
         && *ctx.accounts.pending_admin.owner == *ctx.program_id

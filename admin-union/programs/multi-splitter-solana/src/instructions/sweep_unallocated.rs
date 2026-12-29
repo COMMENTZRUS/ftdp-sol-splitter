@@ -49,7 +49,8 @@ pub fn sweep_unallocated<'info>(
         require!(
             to_pubkey.key() != Pubkey::default()
                 && to_pubkey.key() != splitter_key
-                && to_pubkey.key() != ctx.accounts.sol_token_stats.key(),
+                && to_pubkey.key() != ctx.accounts.sol_token_stats.key()
+                && !to_pubkey.executable,
             MultiSplitterErrors::InvalidBeneficiary
         );
         require!(
@@ -91,12 +92,10 @@ pub fn sweep_unallocated<'info>(
         );
         {
             let data = recipient_ata.try_borrow_data()?;
-            if data.len() < 72 {
-                return Err(ProgramError::InvalidAccountData.into());
-            }
-            let mint = Pubkey::try_from(&data[0..32]).unwrap();
-            require_keys_eq!(mint, payout_mint, MultiSplitterErrors::MintMismatch);
-            recipient_owner = Pubkey::try_from(&data[32..64]).unwrap();
+            let recipient_acct = anchor_spl::token::TokenAccount::try_deserialize(&mut &data[..])
+                .map_err(|_| error!(MultiSplitterErrors::InvalidAccountOwner))?;
+            require_keys_eq!(recipient_acct.mint, payout_mint, MultiSplitterErrors::MintMismatch);
+            recipient_owner = recipient_acct.owner;
             // Prevent sweeping into a non-canonical SPL account owned by the splitter PDA (lockup risk).
             require!(
                 recipient_owner != splitter_key,
